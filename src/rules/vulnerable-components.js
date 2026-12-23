@@ -16,7 +16,7 @@ module.exports = [
       // In a real implementation, this would parse package files and check versions against vulnerability databases
       
       const vulnerabilities = [];
-      const fileName = filePath.split('/').pop();
+      const fileName = filePath.split(/[\\/]/).pop();
       
       if (fileName === 'package.json') {
         // Check for Node.js dependencies

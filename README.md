@@ -7,7 +7,9 @@ A command-line tool for scanning applications for OWASP Top Ten vulnerabilities.
 - Scans projects for potential OWASP Top Ten vulnerabilities
 - Supports multiple file types (JavaScript, TypeScript, HTML, CSS, PHP, Python, Java, etc.)
 - Provides detailed vulnerability reports with locations and remediation suggestions
-- Configurable rule sets and exclusion patterns
+- Configurable rules and exclusion patterns
+- Ignore comments and a baseline for accepted findings
+- `--fail-on` to stop a CI build when a scan finds serious problems
 - Multiple output formats:
   - Text: Human-readable console output
   - JSON: Machine-readable format for integration
@@ -51,6 +53,13 @@ node index.js scan /path/to/project --output html --output-file report.html
 
 # Scan with custom configuration
 node index.js scan /path/to/project --config /path/to/config.json
+
+# Exit with code 2 if a finding is high or critical
+node index.js scan /path/to/project --fail-on high
+
+# Accept all current findings, then report only new ones
+node index.js scan /path/to/project --baseline owasp-baseline.json --update-baseline
+node index.js scan /path/to/project --baseline owasp-baseline.json
 
 # Scan in offline mode (without sending results to dashboard)
 node index.js scan /path/to/project --offline
@@ -169,6 +178,88 @@ Every folder that matches an `exclude` entry is skipped, with everything inside 
 | `"**/*.min.js"` | Matching files at any depth |
 
 Both `/` and `\` work as separators (write `\` as `\\` in JSON). An `exclude` list replaces the default one shown above, so keep the default entries you still need. If `exclude` is left out, the defaults apply.
+
+### Configuring rules
+
+The `rules` setting turns rules off, changes their severity and adds your own. Its keys are rule IDs, which every report shows next to the finding. Rules that are not listed run as usual.
+
+```json
+{
+  "rules": {
+    "A03:2021-002": "off",
+    "A09:2021-001": "low",
+    "CUSTOM-001": {
+      "title": "Use of eval",
+      "category": "A03:2021 - Injection",
+      "severity": "high",
+      "description": "eval runs text as code.",
+      "remediation": "Avoid eval. Use JSON.parse for data.",
+      "fileTypes": ["javascript", "typescript"],
+      "patterns": ["\\beval\\s*\\("]
+    }
+  }
+}
+```
+
+A built-in rule accepts `"off"`, `"on"`, a severity, or an object such as `{ "enabled": true, "severity": "low" }`. The severities are `critical`, `high`, `medium`, `low` and `info`.
+
+A custom rule accepts these fields:
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `title` | Yes | Name shown in reports |
+| `category` | Yes | An OWASP Top Ten 2021 category, such as `A03:2021 - Injection` or just `A03:2021` |
+| `severity` | Yes | One of the severities above |
+| `patterns` | Yes | JavaScript regular expressions. Write `\` as `\\` in JSON |
+| `description`, `remediation` | No | Text shown in reports |
+| `fileTypes` | No | `javascript`, `typescript`, `html`, `css`, `php`, `python`, `java`, `ruby`, `go`, `c`, `cpp`, `csharp`, `json`. All of them if left out |
+| `lineByLine` | No | `true` by default. Set to `false` for patterns that span lines |
+| `enabled` | No | `false` turns the rule off |
+
+A mistake in `rules`, such as an unknown rule ID, stops the scan with an error.
+
+## Accepting Findings
+
+### Ignore comments
+
+Mark a single false positive in the code:
+
+```js
+const cacheKey = md5(file); // owasp-ignore-line A02:2021-001 -- not used for security
+
+// owasp-ignore-next-line A08:2021-001 -- trusted input
+const data = JSON.parse(text);
+```
+
+The comment applies to the line a finding is reported on. Separate several rule IDs with commas. Without a rule ID it accepts every finding on that line. Text after `--` is the reason. The comment styles `//`, `#`, `/* */` and `<!-- -->` work. JSON files have no comments, so use a baseline for those.
+
+### Baseline
+
+A baseline is a file with the findings you accept, so an existing project can start with a clean report:
+
+1. Create it with `--baseline owasp-baseline.json --update-baseline` and commit it.
+2. Scan with `--baseline owasp-baseline.json`. Only findings that are not in the file are reported.
+3. Run step 1 again to accept the current findings and drop the fixed ones.
+
+Findings are matched by rule, file and the text of the line, not by line number, so moving code does not bring them back. Editing the line or renaming the file does. Always scan the same project path, because file names in the baseline are relative to it.
+
+Accepted findings are left out of all reports and of the results sent to the dashboard. Reports show how many were left out.
+
+## Failing a Build
+
+`--fail-on <severity>` sets the exit code from the findings that are reported:
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | No finding with that severity or higher |
+| `1` | The scan could not run, for example because of a wrong path or configuration |
+| `2` | At least one finding with that severity or higher |
+
+Without `--fail-on`, a completed scan always exits with `0`. A typical CI step:
+
+```bash
+node index.js scan . --offline --baseline owasp-baseline.json --fail-on high
+```
 
 ## Dashboard Integration
 

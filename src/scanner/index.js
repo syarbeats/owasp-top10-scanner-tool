@@ -11,14 +11,19 @@ const ora = (...args) => {
   return spinner(...args);
 };
 const chalk = require('chalk');
-const { getAllRules } = require('../rules');
-const { analyzeFile } = require('./analyzer');
+const { configureRules } = require('../rules/configure');
+const { analyzeFile, SCANNED_EXTENSIONS } = require('./analyzer');
+const { findIgnoreComments, isIgnored } = require('./ignore');
+const { saveBaseline, loadBaseline, removeAccepted } = require('./baseline');
 const { getConfigPath, createExcludeMatcher } = require('../utils');
 
 /**
  * Scan a project for OWASP Top Ten vulnerabilities
  * @param {string} projectPath - Path to the project to scan
  * @param {Object} options - Scan options
+ * @param {string} [options.config] - Path to a configuration file
+ * @param {string} [options.baseline] - Path to a baseline file; its findings are left out
+ * @param {boolean} [options.updateBaseline] - Save the current findings to the baseline file first
  * @returns {Object} Scan results
  */
 async function scan(projectPath, options = {}) {
@@ -31,17 +36,30 @@ async function scan(projectPath, options = {}) {
       throw new Error(`Project path does not exist: ${projectPath}`);
     }
     
+    if (options.updateBaseline && !options.baseline) {
+      throw new Error('--update-baseline needs --baseline <path>');
+    }
+    
     // Load configuration
     const configPath = options.config || (fs.existsSync(getConfigPath()) ? getConfigPath() : null);
     const config = configPath ? loadConfig(configPath) : getDefaultConfig();
     
     // Get all rules to check
-    const rules = getAllRules();
+    const { rules, knownIds } = configureRules(config.rules);
     spinner.text = `Loaded ${rules.length} vulnerability rules`;
+    
+    // Read the baseline first, so that a wrong path fails before the scan. This
+    // also stops an update from overwriting a file that is not a baseline.
+    let baseline = null;
+    if (options.baseline && (!options.updateBaseline || fs.existsSync(options.baseline))) {
+      baseline = loadBaseline(options.baseline);
+    }
     
     // Get all files to scan
     spinner.text = 'Finding files to scan...';
-    const files = await findFilesToScan(projectPath, config.exclude);
+    const baselinePath = options.baseline && path.resolve(options.baseline);
+    const files = (await findFilesToScan(projectPath, config.exclude))
+      .filter(file => path.resolve(file) !== baselinePath);
     spinner.text = `Found ${files.length} files to scan`;
     
     // Initialize results object
@@ -51,6 +69,8 @@ async function scan(projectPath, options = {}) {
         timestamp: new Date().toISOString(),
         filesScanned: files.length,
         vulnerabilitiesFound: 0,
+        ignoredByComment: 0,
+        inBaseline: 0,
       },
       vulnerabilities: [],
     };
@@ -67,7 +87,18 @@ async function scan(projectPath, options = {}) {
       const fileContent = await fs.readFile(file, 'utf8');
       
       // Analyze file for vulnerabilities
-      const fileVulnerabilities = await analyzeFile(file, fileContent, rules);
+      const allFileVulnerabilities = await analyzeFile(file, fileContent, rules);
+      
+      // Leave out the ones accepted by a comment
+      const ignoreComments = findIgnoreComments(fileContent);
+      const fileVulnerabilities = allFileVulnerabilities.filter(vuln => !isIgnored(vuln, ignoreComments));
+      results.summary.ignoredByComment += allFileVulnerabilities.length - fileVulnerabilities.length;
+      
+      for (const { commentLine, ruleIds } of ignoreComments) {
+        ruleIds.filter(id => !knownIds.has(id)).forEach(id => {
+          console.error(chalk.yellow(`${relativeFilePath}:${commentLine}: ignore comment names an unknown rule "${id}". Put "--" before a reason.`));
+        });
+      }
       
       // Add found vulnerabilities to results
       if (fileVulnerabilities.length > 0) {
@@ -78,6 +109,17 @@ async function scan(projectPath, options = {}) {
           }))
         );
       }
+    }
+    
+    // Leave out the vulnerabilities accepted in the baseline
+    if (options.updateBaseline) {
+      saveBaseline(options.baseline, results.vulnerabilities);
+      baseline = loadBaseline(options.baseline);
+    }
+    if (baseline) {
+      const newVulnerabilities = removeAccepted(results.vulnerabilities, baseline);
+      results.summary.inBaseline = results.vulnerabilities.length - newVulnerabilities.length;
+      results.vulnerabilities = newVulnerabilities;
     }
     
     // Update summary
@@ -160,9 +202,7 @@ async function findFilesToScan(projectPath, exclude = []) {
             // Only include text files that can be analyzed
             // This is a simplified check - in a real implementation, use a more robust solution
             const ext = path.extname(entry.name).toLowerCase();
-            const textFileExts = ['.js', '.ts', '.jsx', '.tsx', '.html', '.css', '.php', '.py', '.java', '.rb', '.go', '.c', '.cpp', '.cs', '.json'];
-            
-            if (textFileExts.includes(ext)) {
+            if (SCANNED_EXTENSIONS.includes(ext)) {
               files.push(fullPath);
             }
           }
