@@ -150,11 +150,25 @@ Example configuration:
     ".git/**",
     "**/*.min.js"
   ],
-  "rules": {
-    // Rule-specific configuration
-  }
+  "rules": {}
 }
 ```
+
+A different file can be passed with `--config`. The file must be JSON.
+
+### Excluding folders
+
+Every folder that matches an `exclude` entry is skipped, with everything inside it:
+
+| Entry | Skips |
+| --- | --- |
+| `"legacy"`, `"legacy/"` or `"legacy/**"` | Every folder named `legacy`, at any depth |
+| `"/legacy"` or `"./legacy"` | Only `legacy` in the project root |
+| `"src/generated"` or `"src/generated/**"` | That folder, relative to the project root |
+| `"**/api/generated"` | `api/generated` at any depth |
+| `"**/*.min.js"` | Matching files at any depth |
+
+Both `/` and `\` work as separators (write `\` as `\\` in JSON). An `exclude` list replaces the default one shown above, so keep the default entries you still need. If `exclude` is left out, the defaults apply.
 
 ## Dashboard Integration
 
