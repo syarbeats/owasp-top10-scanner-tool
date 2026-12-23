@@ -5,10 +5,14 @@
  * A CLI tool for scanning applications for OWASP Top Ten vulnerabilities
  */
 
-const { program } = require('commander');
+const { program, Option } = require('commander');
 const chalk = require('chalk');
 const scanner = require('./src/scanner');
+const { SEVERITIES, atOrAbove } = require('./src/utils/severity');
 const pkg = require('./package.json');
+
+// Exit code when --fail-on finds a match. Errors exit with 1.
+const EXIT_FINDINGS = 2;
 
 // Set up the CLI program
 program
@@ -24,6 +28,9 @@ program
   .option('-o, --output <format>', 'Output format (json, html, text)', 'text')
   .option('-f, --output-file <path>', 'Path to save the output file')
   .option('-c, --config <path>', 'Path to configuration file')
+  .option('-b, --baseline <path>', 'Path to a baseline file; only report findings that are not in it')
+  .option('--update-baseline', 'Save the current findings to the baseline file')
+  .addOption(new Option('--fail-on <severity>', `Exit with code ${EXIT_FINDINGS} if a finding has this severity or higher`).choices(SEVERITIES))
   .option('--offline', 'Run in offline mode without sending results to dashboard')
   .action(async (path, options) => {
     try {
@@ -35,19 +42,38 @@ program
       console.log(chalk.green('\nScan completed successfully!'));
       console.log(chalk.yellow(`Found ${results.vulnerabilities.length} potential vulnerabilities.`));
       
+      const { ignoredByComment, inBaseline } = results.summary;
+      if (ignoredByComment > 0) {
+        console.log(chalk.gray(`Ignored by comments: ${ignoredByComment}`));
+      }
+      if (options.updateBaseline) {
+        console.log(chalk.green(`Baseline saved to: ${options.baseline} (${inBaseline} findings)`));
+      } else if (inBaseline > 0) {
+        console.log(chalk.gray(`Already in the baseline: ${inBaseline}`));
+      }
+      
       // Display summary of results
       if (results.vulnerabilities.length > 0) {
         console.log('\nVulnerability Summary:');
         results.vulnerabilities.forEach((vuln, index) => {
           console.log(`${index + 1}. ${chalk.red(vuln.title)} - ${vuln.category}`);
           console.log(`   ${chalk.gray(vuln.description)}`);
+          console.log(`   ${chalk.cyan('Rule:')} ${vuln.ruleId} (${vuln.severity})`);
           console.log(`   ${chalk.cyan('Location:')} ${vuln.location}`);
           console.log();
         });
       }
       // Output detailed results based on format
       await scanner.outputResults(results, options.output, options.outputFile);
-      scanner.outputResults(results, options.output);
+      
+      if (options.failOn) {
+        const failures = atOrAbove(results.vulnerabilities, options.failOn);
+        if (failures.length > 0) {
+          console.log(chalk.red(`Failed: ${failures.length} finding(s) with severity ${options.failOn} or higher.`));
+          // Set the code without exiting, so that results still reach the dashboard
+          process.exitCode = EXIT_FINDINGS;
+        }
+      }
       
       // Send results to dashboard if not in offline mode
       if (!options.offline) {

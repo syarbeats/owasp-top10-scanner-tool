@@ -91,6 +91,8 @@ function generateHtmlReport(results) {
             <p><strong>Project Path:</strong> ${escapeHtml(results.summary.projectPath)}</p>
             <p><strong>Files Scanned:</strong> ${results.summary.filesScanned}</p>
             <p><strong>Vulnerabilities Found:</strong> ${results.summary.vulnerabilitiesFound}</p>
+            ${results.summary.ignoredByComment ? `<p><strong>Ignored by Comments:</strong> ${results.summary.ignoredByComment}</p>` : ''}
+            ${results.summary.inBaseline ? `<p><strong>Already in Baseline:</strong> ${results.summary.inBaseline}</p>` : ''}
         </div>
 
         <h2>Detected Vulnerabilities</h2>

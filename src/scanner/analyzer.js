@@ -15,7 +15,7 @@ const path = require('path');
 async function analyzeFile(filePath, content, rules) {
   const fileExt = path.extname(filePath).toLowerCase();
   const fileType = getFileType(fileExt);
-  const lines = content.split('\n');
+  const lines = content.split(/\r?\n/);
   const vulnerabilities = [];
 
   // Only analyze files with supported file types
@@ -81,6 +81,9 @@ async function applyRule(rule, filePath, content, lines, fileType) {
       // For whole file patterns
       else {
         while ((match = regex.exec(content)) !== null) {
+          // An empty match does not move the search forward by itself
+          if (match[0] === '') regex.lastIndex++;
+          
           // Calculate line and column number
           const beforeMatch = content.substring(0, match.index);
           const lineNumber = beforeMatch.split('\n').length;
@@ -154,6 +157,12 @@ function getFileType(ext) {
   return fileTypeMap[ext] || null;
 }
 
+// Extensions of the files that a scan reads
+const SCANNED_EXTENSIONS = ['.js', '.ts', '.jsx', '.tsx', '.html', '.css', '.php', '.py', '.java', '.rb', '.go', '.c', '.cpp', '.cs', '.json'];
+const SCANNED_FILE_TYPES = [...new Set(SCANNED_EXTENSIONS.map(getFileType))];
+
 module.exports = {
   analyzeFile,
+  SCANNED_EXTENSIONS,
+  SCANNED_FILE_TYPES,
 };
