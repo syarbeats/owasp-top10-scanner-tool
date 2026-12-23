@@ -13,6 +13,7 @@ const ora = (...args) => {
 const chalk = require('chalk');
 const { getAllRules } = require('../rules');
 const { analyzeFile } = require('./analyzer');
+const { getConfigPath, createExcludeMatcher } = require('../utils');
 
 /**
  * Scan a project for OWASP Top Ten vulnerabilities
@@ -31,7 +32,8 @@ async function scan(projectPath, options = {}) {
     }
     
     // Load configuration
-    const config = options.config ? loadConfig(options.config) : getDefaultConfig();
+    const configPath = options.config || (fs.existsSync(getConfigPath()) ? getConfigPath() : null);
+    const config = configPath ? loadConfig(configPath) : getDefaultConfig();
     
     // Get all rules to check
     const rules = getAllRules();
@@ -97,7 +99,8 @@ async function scan(projectPath, options = {}) {
 function loadConfig(configPath) {
   try {
     const configFile = fs.readFileSync(configPath, 'utf8');
-    return JSON.parse(configFile);
+    // Settings missing from the file keep their default value
+    return { ...getDefaultConfig(), ...JSON.parse(configFile) };
   } catch (error) {
     throw new Error(`Failed to load configuration file: ${error.message}`);
   }
@@ -125,13 +128,14 @@ function getDefaultConfig() {
 /**
  * Find all files to scan in a project
  * @param {string} projectPath - Path to the project
- * @param {Array<string>} excludePatterns - Patterns to exclude
+ * @param {Array<string>|string} exclude - Patterns to exclude
  * @returns {Array<string>} Array of file paths
  */
-async function findFilesToScan(projectPath, excludePatterns = []) {
+async function findFilesToScan(projectPath, exclude = []) {
   // This is a simplified implementation
   // In a real-world scenario, we would use a more robust solution like glob
   const files = [];
+  const isExcluded = createExcludeMatcher(exclude, projectPath);
   
   try {
     // Check if the path exists and is a directory
@@ -148,29 +152,7 @@ async function findFilesToScan(projectPath, excludePatterns = []) {
           const fullPath = path.join(dirPath, entry.name);
           const relativePath = path.relative(projectPath, fullPath);
           
-          // Check if path should be excluded
-          let shouldExclude = false;
-          for (const pattern of excludePatterns) {
-            // Simple pattern matching (in a real implementation, use minimatch or similar)
-            if (pattern.endsWith('/**')) {
-              const dir = pattern.slice(0, -3);
-              if (relativePath.startsWith(dir)) {
-                shouldExclude = true;
-                break;
-              }
-            } else if (pattern.startsWith('**/*.')) {
-              const ext = pattern.slice(4);
-              if (relativePath.endsWith(ext)) {
-                shouldExclude = true;
-                break;
-              }
-            } else if (relativePath === pattern) {
-              shouldExclude = true;
-              break;
-            }
-          }
-          
-          if (shouldExclude) continue;
+          if (isExcluded(relativePath)) continue;
           
           if (entry.isDirectory()) {
             await scanDirectory(fullPath);

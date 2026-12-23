@@ -147,24 +147,83 @@ function formatVulnerability(vulnerability, detailed = false) {
 }
 
 /**
+ * Convert an exclude pattern to a regular expression that matches the
+ * file or folder it names, and everything below it
+ * @param {string} pattern - Exclude pattern
+ * @param {string} [projectPath] - Project root, used to resolve absolute patterns
+ * @returns {RegExp|null} Regular expression, or null for a blank pattern
+ */
+function excludePatternToRegExp(pattern, projectPath) {
+  const flags = process.platform === 'win32' ? 'i' : '';
+  let glob = pattern.trim();
+  let anchored = false;
+  
+  // Make absolute paths inside the project relative to it
+  if (projectPath && path.isAbsolute(glob)) {
+    const relative = path.relative(path.resolve(projectPath), glob);
+    if (relative && relative.split(path.sep)[0] !== '..' && !path.isAbsolute(relative)) {
+      glob = relative;
+      anchored = true;
+    }
+  }
+  
+  glob = glob.replace(/\\/g, '/').replace(/\/{2,}/g, '/');
+  
+  // A leading "/" or "./" ties the pattern to the project root
+  if (/^\.?\//.test(glob)) {
+    glob = glob.replace(/^(\.?\/)+/, '');
+    anchored = true;
+  }
+  
+  // "folder", "folder/" and "folder/**" all mean the folder itself
+  glob = glob.replace(/(\/\*\*)*\/?$/, '');
+  if (!glob) return null;
+  
+  // A name without a path matches at any depth
+  if (!anchored && !glob.includes('/')) {
+    glob = `**/${glob}`;
+  }
+  
+  const source = glob.replace(/\*\*\/|\*+|[^*]/g, token => {
+    if (token === '**/') return '(?:.*/)?';
+    if (token === '*') return '[^/]*';
+    if (token[0] === '*') return '.*';
+    if (token === '?') return '[^/]';
+    return token.replace(/[.+^${}()|[\]\\]/, '\\$&');
+  });
+  return new RegExp(`^${source}(?:/.*)?$`, flags);
+}
+
+/**
+ * Create a function that checks paths against the exclude setting
+ * @param {Array<string>|string} [exclude] - Exclude setting from the configuration
+ * @param {string} [projectPath] - Project root, used to resolve absolute patterns
+ * @returns {function(string): boolean} Returns true if a project-relative path is excluded
+ */
+function createExcludeMatcher(exclude = [], projectPath) {
+  const patterns = Array.isArray(exclude) ? exclude : [exclude];
+  if (patterns.some(pattern => typeof pattern !== 'string')) {
+    throw new Error('Invalid configuration: "exclude" must be a list of folder or file patterns');
+  }
+  
+  const regExps = patterns
+    .map(pattern => excludePatternToRegExp(pattern, projectPath))
+    .filter(Boolean);
+  
+  return relativePath => {
+    const normalizedPath = relativePath.split(path.sep).join('/');
+    return regExps.some(regExp => regExp.test(normalizedPath));
+  };
+}
+
+/**
  * Check if a file should be excluded based on patterns
- * @param {string} filePath - File path
+ * @param {string} filePath - File path, relative to the project root
  * @param {Array<string>} excludePatterns - Patterns to exclude
  * @returns {boolean} True if file should be excluded
  */
 function shouldExcludeFile(filePath, excludePatterns = []) {
-  // Simple pattern matching (in a real implementation, use minimatch or similar)
-  return excludePatterns.some(pattern => {
-    if (pattern.endsWith('/**')) {
-      const dir = pattern.slice(0, -3);
-      return filePath.startsWith(dir);
-    }
-    if (pattern.startsWith('**/*.')) {
-      const ext = pattern.slice(4);
-      return filePath.endsWith(ext);
-    }
-    return filePath === pattern;
-  });
+  return createExcludeMatcher(excludePatterns)(filePath);
 }
 
 /**
@@ -212,6 +271,7 @@ module.exports = {
   saveConfig,
   initConfig,
   formatVulnerability,
+  createExcludeMatcher,
   shouldExcludeFile,
   getFileType,
 };
