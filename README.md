@@ -7,12 +7,15 @@ A command-line tool for scanning applications for OWASP Top Ten vulnerabilities.
 - Scans projects for potential OWASP Top Ten vulnerabilities
 - Supports multiple file types (JavaScript, TypeScript, HTML, CSS, PHP, Python, Java, etc.)
 - Provides detailed vulnerability reports with locations and remediation suggestions
+- Looks up npm, Python and Maven dependencies in the [OSV](https://osv.dev) vulnerability database
 - Configurable rules and exclusion patterns
 - Ignore comments and a baseline for accepted findings
 - `--fail-on` to stop a CI build when a scan finds serious problems
+- `--changed` to scan only the files in the current Git change
 - Multiple output formats:
   - Text: Human-readable console output
   - JSON: Machine-readable format for integration
+  - SARIF: For GitHub code scanning and editors such as VS Code
   - HTML: Interactive reports with:
     - Clean, modern design
     - Detailed vulnerability tables
@@ -61,7 +64,14 @@ node index.js scan /path/to/project --fail-on high
 node index.js scan /path/to/project --baseline owasp-baseline.json --update-baseline
 node index.js scan /path/to/project --baseline owasp-baseline.json
 
-# Scan in offline mode (without sending results to dashboard)
+# Scan only files with uncommitted changes, or everything changed on this branch
+node index.js scan /path/to/project --changed
+node index.js scan /path/to/project --changed-since origin/main
+
+# Save a SARIF report
+node index.js scan /path/to/project --output sarif --output-file results.sarif
+
+# Scan in offline mode (no dependency lookup, no results sent to dashboard)
 node index.js scan /path/to/project --offline
 ```
 
@@ -119,7 +129,7 @@ The scanner checks for vulnerabilities in the following OWASP Top Ten 2021 categ
    - Verbose error messages
 
 6. **A06:2021 – Vulnerable and Outdated Components**
-   - Outdated package manager files
+   - Dependencies with known vulnerabilities
    - Vulnerable JavaScript libraries
 
 7. **A07:2021 – Identification and Authentication Failures**
@@ -252,14 +262,67 @@ Accepted findings are left out of all reports and of the results sent to the das
 | Exit code | Meaning |
 | --- | --- |
 | `0` | No finding with that severity or higher |
-| `1` | The scan could not run, for example because of a wrong path or configuration |
+| `1` | The scan could not run, for example because of a wrong path or configuration, or the dependency check could not finish |
 | `2` | At least one finding with that severity or higher |
 
 Without `--fail-on`, a completed scan always exits with `0`. A typical CI step:
 
 ```bash
-node index.js scan . --offline --baseline owasp-baseline.json --fail-on high
+node index.js scan . --baseline owasp-baseline.json --fail-on high
 ```
+
+Add `--offline` if the CI machine has no internet access. Dependencies are then not checked.
+
+## Checking Dependencies
+
+A scan looks up the project's packages in the [OSV](https://osv.dev) database and reports each known vulnerability with the version that fixes it.
+
+| File | Versions checked |
+| --- | --- |
+| `package-lock.json`, `npm-shrinkwrap.json` | The installed version of every package, including indirect ones |
+| `package.json` | Used if no lock file covers it. For a range such as `^1.2.0`, the lowest version it allows |
+| `requirements.txt`, `requirements-*.txt` | Versions set with `==`, and the lowest version for `~=` |
+| `pom.xml` | Versions in the file, including `${properties}` and `dependencyManagement` |
+
+Dependencies without such a version, for example `>=1.0` or a version set in another `pom.xml`, are counted but not checked. `yarn.lock` and `pnpm-lock.yaml` are not read.
+
+The names and versions of the packages, including private ones, are sent to `api.osv.dev`. Nothing else is. To prevent it, use `--offline`, or turn off only this check with `"A06:2021-001": "off"` in the `rules` setting.
+
+If the database cannot be reached, the scan prints a warning and reports its other findings. With `--fail-on` it then exits with `1`, so that a build does not pass unchecked.
+
+In a baseline, each vulnerability is accepted separately, so a new one in the same package is still reported.
+
+## Scanning Only Changed Files
+
+- `--changed` scans staged, unstaged and new files. Files that Git ignores are left out.
+- `--changed-since <ref>` also includes the commits made since the branch left `<ref>`, which suits pull requests. CI needs the full Git history for this (`fetch-depth: 0` in `actions/checkout`).
+
+Changed files are scanned in full, as they are on disk, so findings in unchanged lines are reported too. Use a baseline to hide those. Dependencies are only checked if a dependency file changed. The results are not sent to the dashboard, because everything outside the change would look fixed.
+
+A pre-commit hook, saved as `.git/hooks/pre-commit`:
+
+```sh
+#!/bin/sh
+node /path/to/owasp-top10-scanner-tool/index.js scan . --changed --offline --fail-on high
+```
+
+## SARIF Reports
+
+`--output sarif` creates a SARIF 2.1.0 report. File paths in it start at the root of the Git repository. To show the findings in GitHub code scanning, upload the report in a workflow:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+steps:
+  # Check out the project and install the scanner first
+  - run: node /path/to/owasp-top10-scanner-tool/index.js scan . --output sarif --output-file results.sarif
+  - uses: github/codeql-action/upload-sarif@v4
+    with:
+      sarif_file: results.sarif
+```
+
+In VS Code, open the report with the SARIF Viewer extension.
 
 ## Dashboard Integration
 

@@ -3,82 +3,38 @@
  * Rules for detecting vulnerable and outdated components (OWASP Top Ten A06:2021)
  */
 
+const path = require('path');
+const { checkDependencies } = require('../dependencies');
+
 module.exports = [
   {
     id: 'A06:2021-001',
-    title: 'Outdated Package Manager Files',
+    title: 'Vulnerable Dependencies',
     category: 'A06:2021 - Vulnerable and Outdated Components',
-    description: 'Package manager files that may contain outdated or vulnerable dependencies.',
+    description: 'Dependencies with known vulnerabilities.',
+    // Used when the database has no severity for a vulnerability
     severity: 'high',
-    fileTypes: ['json', 'txt', 'xml', 'gradle', 'properties'],
-    check: async (filePath, content, lines, fileType) => {
-      // This is a placeholder for a custom check function
-      // In a real implementation, this would parse package files and check versions against vulnerability databases
-      
-      const vulnerabilities = [];
-      const fileName = filePath.split(/[\\/]/).pop();
-      
-      if (fileName === 'package.json') {
-        // Check for Node.js dependencies
-        try {
-          const pkg = JSON.parse(content);
-          
-          // This is just a placeholder - in a real implementation, 
-          // we would check each dependency against a vulnerability database
-          vulnerabilities.push({
-            ruleId: 'A06:2021-001',
-            category: 'A06:2021 - Vulnerable and Outdated Components',
-            title: 'Dependency Scanning Required',
-            description: 'Found package.json file. Dependencies should be scanned with a dedicated tool like npm audit, Snyk, or OWASP Dependency Check.',
-            severity: 'info',
-            line: 1,
-            column: 1,
-            snippet: 'package.json',
-            remediation: 'Run npm audit or use a dedicated dependency scanning tool to check for vulnerabilities in dependencies.',
-          });
-        } catch (error) {
-          // Invalid JSON
-          vulnerabilities.push({
-            ruleId: 'A06:2021-001',
-            category: 'A06:2021 - Vulnerable and Outdated Components',
-            title: 'Invalid package.json',
-            description: 'The package.json file contains invalid JSON and could not be parsed.',
-            severity: 'medium',
-            line: 1,
-            column: 1,
-            snippet: 'package.json',
-            remediation: 'Fix the JSON syntax in the package.json file.',
-          });
-        }
-      } else if (fileName === 'requirements.txt') {
-        // Check for Python dependencies
-        vulnerabilities.push({
+    fileTypes: ['json'],
+    // Runs once for all manifests, because it needs the network
+    checkDependencies,
+    check: async (filePath, content) => {
+      if (path.basename(filePath) !== 'package.json') return [];
+      try {
+        JSON.parse(content.replace(/^\uFEFF/, ''));
+        return [];
+      } catch (error) {
+        return [{
           ruleId: 'A06:2021-001',
           category: 'A06:2021 - Vulnerable and Outdated Components',
-          title: 'Dependency Scanning Required',
-          description: 'Found requirements.txt file. Dependencies should be scanned with a dedicated tool like safety, Snyk, or OWASP Dependency Check.',
-          severity: 'info',
+          title: 'Invalid package.json',
+          description: 'The package.json file contains invalid JSON and could not be parsed.',
+          severity: 'medium',
           line: 1,
           column: 1,
-          snippet: 'requirements.txt',
-          remediation: 'Use a dedicated dependency scanning tool to check for vulnerabilities in Python dependencies.',
-        });
-      } else if (fileName === 'pom.xml') {
-        // Check for Java/Maven dependencies
-        vulnerabilities.push({
-          ruleId: 'A06:2021-001',
-          category: 'A06:2021 - Vulnerable and Outdated Components',
-          title: 'Dependency Scanning Required',
-          description: 'Found pom.xml file. Dependencies should be scanned with a dedicated tool like OWASP Dependency Check or Snyk.',
-          severity: 'info',
-          line: 1,
-          column: 1,
-          snippet: 'pom.xml',
-          remediation: 'Use a dedicated dependency scanning tool to check for vulnerabilities in Java dependencies.',
-        });
+          snippet: 'package.json',
+          remediation: 'Fix the JSON syntax in the package.json file.',
+        }];
       }
-      
-      return vulnerabilities;
     },
     remediation: 'Regularly update dependencies and use automated tools to scan for vulnerabilities in dependencies. Remove unused dependencies. Subscribe to security advisories for components you use.',
   },

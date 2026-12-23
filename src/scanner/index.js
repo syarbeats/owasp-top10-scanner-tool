@@ -15,6 +15,8 @@ const { configureRules } = require('../rules/configure');
 const { analyzeFile, SCANNED_EXTENSIONS } = require('./analyzer');
 const { findIgnoreComments, isIgnored } = require('./ignore');
 const { saveBaseline, loadBaseline, removeAccepted } = require('./baseline');
+const { isManifest, selectManifests } = require('../dependencies');
+const { createChangeMatcher } = require('../utils/git');
 const { getConfigPath, createExcludeMatcher } = require('../utils');
 
 /**
@@ -24,6 +26,9 @@ const { getConfigPath, createExcludeMatcher } = require('../utils');
  * @param {string} [options.config] - Path to a configuration file
  * @param {string} [options.baseline] - Path to a baseline file; its findings are left out
  * @param {boolean} [options.updateBaseline] - Save the current findings to the baseline file first
+ * @param {boolean} [options.changed] - Only scan files with uncommitted changes
+ * @param {string} [options.changedSince] - Only scan files changed since this branch or commit
+ * @param {boolean} [options.offline] - Do not look up dependencies
  * @returns {Object} Scan results
  */
 async function scan(projectPath, options = {}) {
@@ -38,6 +43,11 @@ async function scan(projectPath, options = {}) {
     
     if (options.updateBaseline && !options.baseline) {
       throw new Error('--update-baseline needs --baseline <path>');
+    }
+    
+    const changedOnly = Boolean(options.changed || options.changedSince !== undefined);
+    if (options.updateBaseline && changedOnly) {
+      throw new Error('--update-baseline needs a full scan. Leave out --changed and --changed-since');
     }
     
     // Load configuration
@@ -58,8 +68,21 @@ async function scan(projectPath, options = {}) {
     // Get all files to scan
     spinner.text = 'Finding files to scan...';
     const baselinePath = options.baseline && path.resolve(options.baseline);
-    const files = (await findFilesToScan(projectPath, config.exclude))
+    const isChanged = changedOnly ? createChangeMatcher(projectPath, options.changedSince) : () => true;
+    const allFiles = (await findFilesToScan(projectPath, config.exclude))
       .filter(file => path.resolve(file) !== baselinePath);
+    const codeFiles = new Set(allFiles.filter(file => isScannedFile(file) && isChanged(file)));
+    
+    // Check dependencies, unless the rule for it is turned off
+    const dependencyRule = rules.find(rule => rule.checkDependencies);
+    const manifests = dependencyRule ? selectManifests(allFiles, isChanged) : [];
+    let dependencies = { status: 'offline', checked: 0, unpinned: 0, findings: new Map() };
+    if (manifests.length > 0 && !options.offline) {
+      spinner.text = 'Checking dependencies for known vulnerabilities...';
+      dependencies = await dependencyRule.checkDependencies(manifests, dependencyRule);
+    }
+    
+    const files = [...new Set([...codeFiles, ...(options.offline ? [] : manifests)])];
     spinner.text = `Found ${files.length} files to scan`;
     
     // Initialize results object
@@ -71,6 +94,14 @@ async function scan(projectPath, options = {}) {
         vulnerabilitiesFound: 0,
         ignoredByComment: 0,
         inBaseline: 0,
+        changedOnly,
+        ...(manifests.length > 0 ? {
+          dependencies: {
+            status: dependencies.status,
+            checked: dependencies.checked,
+            unpinned: dependencies.unpinned,
+          },
+        } : {}),
       },
       vulnerabilities: [],
     };
@@ -87,7 +118,10 @@ async function scan(projectPath, options = {}) {
       const fileContent = await fs.readFile(file, 'utf8');
       
       // Analyze file for vulnerabilities
-      const allFileVulnerabilities = await analyzeFile(file, fileContent, rules);
+      const allFileVulnerabilities = [
+        ...(codeFiles.has(file) ? await analyzeFile(file, fileContent, rules) : []),
+        ...(dependencies.findings.get(file) || []),
+      ];
       
       // Leave out the ones accepted by a comment
       const ignoreComments = findIgnoreComments(fileContent);
@@ -113,7 +147,9 @@ async function scan(projectPath, options = {}) {
     
     // Leave out the vulnerabilities accepted in the baseline
     if (options.updateBaseline) {
-      saveBaseline(options.baseline, results.vulnerabilities);
+      // Keep accepted dependency findings that this scan could not check
+      const keep = baseline && manifests.length > 0 && dependencies.status !== 'checked';
+      saveBaseline(options.baseline, results.vulnerabilities, keep ? { baseline, ruleId: dependencyRule.id } : undefined);
       baseline = loadBaseline(options.baseline);
     }
     if (baseline) {
@@ -199,10 +235,8 @@ async function findFilesToScan(projectPath, exclude = []) {
           if (entry.isDirectory()) {
             await scanDirectory(fullPath);
           } else {
-            // Only include text files that can be analyzed
-            // This is a simplified check - in a real implementation, use a more robust solution
-            const ext = path.extname(entry.name).toLowerCase();
-            if (SCANNED_EXTENSIONS.includes(ext)) {
+            // Only include text files that can be analyzed, and dependency files
+            if (isScannedFile(fullPath) || isManifest(fullPath)) {
               files.push(fullPath);
             }
           }
@@ -221,9 +255,18 @@ async function findFilesToScan(projectPath, exclude = []) {
 }
 
 /**
+ * Check if the rules can analyze a file
+ * @param {string} filePath - Path to the file
+ * @returns {boolean} True if the file has a supported extension
+ */
+function isScannedFile(filePath) {
+  return SCANNED_EXTENSIONS.includes(path.extname(filePath).toLowerCase());
+}
+
+/**
  * Output scan results in the specified format
  * @param {Object} results - Scan results
- * @param {string} format - Output format (json, html, text)
+ * @param {string} format - Output format (json, html, sarif, text)
  * @param {string} [outputPath] - Optional path to save the output to a file
  */
 async function outputResults(results, format = 'text', outputPath = null) {
@@ -236,6 +279,10 @@ async function outputResults(results, format = 'text', outputPath = null) {
     case 'html':
       const { generateHtmlReport } = require('../utils/htmlGenerator');
       output = generateHtmlReport(results);
+      break;
+    case 'sarif':
+      const { generateSarifReport } = require('../utils/sarifGenerator');
+      output = generateSarifReport(results);
       break;
     case 'text':
     default:

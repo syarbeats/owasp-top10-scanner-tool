@@ -25,13 +25,15 @@ program
   .command('scan')
   .description('Scan a project for OWASP Top Ten vulnerabilities')
   .argument('<path>', 'Path to the project to scan')
-  .option('-o, --output <format>', 'Output format (json, html, text)', 'text')
+  .option('-o, --output <format>', 'Output format (json, html, sarif, text)', 'text')
   .option('-f, --output-file <path>', 'Path to save the output file')
   .option('-c, --config <path>', 'Path to configuration file')
   .option('-b, --baseline <path>', 'Path to a baseline file; only report findings that are not in it')
   .option('--update-baseline', 'Save the current findings to the baseline file')
   .addOption(new Option('--fail-on <severity>', `Exit with code ${EXIT_FINDINGS} if a finding has this severity or higher`).choices(SEVERITIES))
-  .option('--offline', 'Run in offline mode without sending results to dashboard')
+  .option('--changed', 'Only scan files with uncommitted Git changes')
+  .option('--changed-since <ref>', 'Only scan files changed since the branch left this Git branch or commit')
+  .option('--offline', 'Run without network access: no dependency lookup, no results sent to dashboard')
   .action(async (path, options) => {
     try {
       console.log(chalk.blue('Starting OWASP Top Ten vulnerability scan...'));
@@ -42,7 +44,13 @@ program
       console.log(chalk.green('\nScan completed successfully!'));
       console.log(chalk.yellow(`Found ${results.vulnerabilities.length} potential vulnerabilities.`));
       
-      const { ignoredByComment, inBaseline } = results.summary;
+      const { ignoredByComment, inBaseline, changedOnly, dependencies } = results.summary;
+      if (changedOnly) {
+        console.log(chalk.gray(`Changed files scanned: ${results.summary.filesScanned}`));
+      }
+      if (dependencies) {
+        console.log(describeDependencyCheck(dependencies));
+      }
       if (ignoredByComment > 0) {
         console.log(chalk.gray(`Ignored by comments: ${ignoredByComment}`));
       }
@@ -72,11 +80,18 @@ program
           console.log(chalk.red(`Failed: ${failures.length} finding(s) with severity ${options.failOn} or higher.`));
           // Set the code without exiting, so that results still reach the dashboard
           process.exitCode = EXIT_FINDINGS;
+        } else if (dependencies && dependencies.status === 'failed') {
+          // A build must not pass because the check did not run
+          console.log(chalk.red('Failed: --fail-on needs the dependency check to finish. Use --offline to scan without it.'));
+          process.exitCode = 1;
         }
       }
       
-      // Send results to dashboard if not in offline mode
-      if (!options.offline) {
+      // Send results to dashboard if not in offline mode. Results of changed
+      // files would look there as if everything else was fixed.
+      if (changedOnly && !options.offline) {
+        console.log(chalk.gray('Results of changed files are not sent to the dashboard.'));
+      } else if (!options.offline) {
         console.log(chalk.blue('Sending results to dashboard...'));
         
         try {
@@ -117,6 +132,13 @@ program
       process.exit(1);
     }
   });
+
+function describeDependencyCheck({ status, checked, unpinned }) {
+  if (status === 'offline') return chalk.gray('Dependencies not checked: offline mode');
+  if (status === 'failed') return chalk.yellow('Dependencies could not all be checked. See the messages above.');
+  const skipped = unpinned > 0 ? ` (${unpinned} more have no fixed version to look up)` : '';
+  return chalk.gray(`Dependencies checked: ${checked}${skipped}`);
+}
 
 // Initialize command
 program

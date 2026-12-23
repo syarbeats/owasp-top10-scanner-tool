@@ -25,11 +25,18 @@ function write(name, ...lines) {
 }
 
 function run(...args) {
+  return runScan('--offline', ...args);
+}
+
+// Only for scans that have nothing to look up, so that tests do not need a network
+run.online = (...args) => runScan(...args);
+
+function runScan(...args) {
   const report = path.join(paths.root, 'report.json');
   fs.removeSync(report);
   const { status, stdout, stderr } = spawnSync(
     process.execPath,
-    [CLI, 'scan', paths.project, '--offline', '-o', 'json', '-f', report, ...args],
+    [CLI, 'scan', paths.project, '-o', 'json', '-f', report, ...args],
     { encoding: 'utf8', env: { ...process.env, HOME: paths.root, USERPROFILE: paths.root } });
   const results = fs.existsSync(report) ? fs.readJsonSync(report) : null;
   return {

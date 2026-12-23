@@ -20,8 +20,8 @@ describe('rules setting', () => {
   });
 
   test('changes the severity of a rule with a check function', () => {
-    write('package.json', '{}');
-    expect(runWithRules({ [WEAK_HASH]: 'off' }).found).toEqual(['A06:2021-001 info 1']);
+    write('package.json', '{');
+    expect(runWithRules({ [WEAK_HASH]: 'off' }).found).toEqual(['A06:2021-001 medium 1']);
     expect(runWithRules({ [WEAK_HASH]: 'off', 'A06:2021-001': 'high' }).found).toEqual(['A06:2021-001 high 1']);
   });
 
