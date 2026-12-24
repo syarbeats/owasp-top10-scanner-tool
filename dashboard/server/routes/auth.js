@@ -210,18 +210,12 @@ router.put('/profile', [
       }
     }
 
-    // Update user
-    const user = await User.findByIdAndUpdate(
-      req.user.id,
-      { $set: updateFields },
-      { new: true, runValidators: true }
-    ).select('-password');
+    // Save the document, as only that hashes a new password
+    req.user.set(updateFields);
+    await req.user.save();
 
-    if (!user) {
-      return res.status(404).json({ message: 'User not found' });
-    }
-
-    res.json(user);
+    const { password: hash, ...user } = req.user.toObject();
+    res.json({ id: req.user.id, ...user });
   } catch (error) {
     console.error('Profile update error:', error);
     res.status(500).json({ message: 'Server error' });
