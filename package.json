@@ -35,7 +35,7 @@
     "agent-skill",
     "mcp"
   ],
-  "author": "OWASP Scanner Team",
+  "author": "Syarbeat",
   "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/server": "^2.6.0",
