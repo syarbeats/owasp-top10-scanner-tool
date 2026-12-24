@@ -11,12 +11,24 @@ const BASELINE_VERSION = 1;
 /**
  * Describe a vulnerability without its line number, so that it still matches
  * when code above it changes. The code is hashed to keep secrets out of the file.
+ * A dependency is described by its advisory, so that a new one is not hidden.
  */
 function describe(vulnerability) {
+  const { dependency } = vulnerability;
   const file = vulnerability.location.replace(/:\d+$/, '').replace(/\\/g, '/');
-  const code = vulnerability.snippet.replace(/\s+/g, ' ').trim();
-  const hash = crypto.createHash('sha256').update(code).digest('hex');
-  return { file, ruleId: vulnerability.ruleId, hash };
+  const code = dependency
+    ? JSON.stringify([dependency.ecosystem, dependency.name, dependency.advisory])
+    : vulnerability.snippet.replace(/\s+/g, ' ').trim();
+  return { file, ruleId: vulnerability.ruleId, hash: sha256(code) };
+}
+
+function sha256(text) {
+  return crypto.createHash('sha256').update(text).digest('hex');
+}
+
+/** Get a value that stays the same for a vulnerability when its line number changes */
+function getFingerprint(vulnerability) {
+  return sha256(toKey(describe(vulnerability)));
 }
 
 function toKey({ file, ruleId, hash }) {
@@ -27,14 +39,24 @@ function toKey({ file, ruleId, hash }) {
  * Save vulnerabilities as the accepted findings
  * @param {string} baselinePath - Path to the baseline file
  * @param {Array<Object>} vulnerabilities - Vulnerabilities to accept
+ * @param {Object} [previous] - Findings to keep from the old baseline
+ * @param {Map<string, number>} previous.baseline - Accepted findings from loadBaseline
+ * @param {string} previous.ruleId - Rule that this scan could not check in full
  */
-function saveBaseline(baselinePath, vulnerabilities) {
+function saveBaseline(baselinePath, vulnerabilities, previous) {
   const findings = new Map();
   for (const vulnerability of vulnerabilities) {
     const finding = describe(vulnerability);
     const key = toKey(finding);
     const count = findings.has(key) ? findings.get(key).count : 0;
     findings.set(key, { ...finding, count: count + 1 });
+  }
+  
+  if (previous) {
+    for (const [key, count] of previous.baseline) {
+      const [file, ruleId, hash] = JSON.parse(key);
+      if (ruleId === previous.ruleId && !findings.has(key)) findings.set(key, { file, ruleId, hash, count });
+    }
   }
   
   // A fixed order keeps changes to the file easy to review
@@ -84,6 +106,7 @@ function removeAccepted(vulnerabilities, baseline) {
 }
 
 module.exports = {
+  getFingerprint,
   saveBaseline,
   loadBaseline,
   removeAccepted,

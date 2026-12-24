@@ -80,6 +80,14 @@ function overrideRule(rule, { severity }) {
     overridden.check = async (...args) =>
       (await rule.check(...args)).map(vulnerability => ({ ...vulnerability, severity }));
   }
+  if (rule.checkDependencies) {
+    overridden.checkDependencies = async (...args) => {
+      const result = await rule.checkDependencies(...args);
+      const findings = [...result.findings].map(([file, vulnerabilities]) =>
+        [file, vulnerabilities.map(vulnerability => ({ ...vulnerability, severity }))]);
+      return { ...result, findings: new Map(findings) };
+    };
+  }
   return overridden;
 }
 

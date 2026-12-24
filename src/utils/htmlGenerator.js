@@ -9,7 +9,7 @@ function generateHtmlReport(results) {
       <td>${escapeHtml(vuln.ruleId)}</td>
       <td>${escapeHtml(vuln.severity)}</td>
       <td>${escapeHtml(vuln.location)}</td>
-      <td>${escapeHtml(vuln.description)}</td>
+      <td>${vuln.dependency ? `<strong>${escapeHtml(vuln.title)}</strong><br>` : ''}${escapeHtml(vuln.description)}</td>
     </tr>
   `).join('');
 
@@ -93,6 +93,8 @@ function generateHtmlReport(results) {
             <p><strong>Vulnerabilities Found:</strong> ${results.summary.vulnerabilitiesFound}</p>
             ${results.summary.ignoredByComment ? `<p><strong>Ignored by Comments:</strong> ${results.summary.ignoredByComment}</p>` : ''}
             ${results.summary.inBaseline ? `<p><strong>Already in Baseline:</strong> ${results.summary.inBaseline}</p>` : ''}
+            ${results.summary.changedOnly ? '<p><strong>Scope:</strong> Changed files only</p>' : ''}
+            ${results.summary.dependencies ? `<p><strong>Dependency Check:</strong> ${escapeHtml(describeDependencies(results.summary.dependencies))}</p>` : ''}
         </div>
 
         <h2>Detected Vulnerabilities</h2>
@@ -114,6 +116,11 @@ function generateHtmlReport(results) {
     </div>
 </body>
 </html>`;
+}
+
+function describeDependencies({ status, checked }) {
+  if (status === 'offline') return 'Not run (offline mode)';
+  return status === 'failed' ? 'Could not be completed' : `${checked} checked`;
 }
 
 /**
