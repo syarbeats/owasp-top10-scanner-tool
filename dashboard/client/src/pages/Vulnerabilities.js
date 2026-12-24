@@ -16,7 +16,7 @@ import {
   getAllVulnerabilities,
   getVulnerabilityStatsByCategory, 
   getVulnerabilityStatsBySeverity,
-  updateVulnerabilityStatus
+  updateVulnerability
 } from '../redux/slices/vulnerabilitySlice';
 import { getProjects } from '../redux/slices/projectSlice';
 import {
@@ -24,6 +24,7 @@ import {
   SEVERITIES,
   STATUSES,
   filterVulnerabilities,
+  getAssigneeOptions,
   sortVulnerabilities
 } from '../utils/vulnerabilities';
 
@@ -34,6 +35,7 @@ const Vulnerabilities = () => {
     (state) => state.vulnerabilities
   );
   const { projects } = useSelector((state) => state.projects);
+  const { user } = useSelector((state) => state.auth);
 
   // Local state for pagination and sorting
   const [page, setPage] = useState(0);
@@ -44,6 +46,7 @@ const Vulnerabilities = () => {
     severity: '',
     category: '',
     status: '',
+    assignee: '',
     search: '',
     projectId: ''
   });
@@ -87,15 +90,16 @@ const Vulnerabilities = () => {
       severity: '',
       category: '',
       status: '',
+      assignee: '',
       search: '',
       projectId: ''
     });
     setPage(0);
   };
 
-  const handleStatusChange = async (vulnerabilityId, newStatus) => {
-    await dispatch(updateVulnerabilityStatus({ id: vulnerabilityId, status: newStatus }));
-    // Refresh data after status update
+  const handleUpdate = async (id, changes) => {
+    await dispatch(updateVulnerability({ id, ...changes }));
+    // Refresh data after the update
     dispatch(getAllVulnerabilities());
     dispatch(getVulnerabilityStatsByCategory());
     dispatch(getVulnerabilityStatsBySeverity());
@@ -138,13 +142,14 @@ const Vulnerabilities = () => {
           severityOptions={SEVERITIES}
           categoryOptions={CATEGORIES}
           statusOptions={STATUSES}
+          assigneeOptions={getAssigneeOptions(vulnerabilities, user)}
           projectOptions={projects}
           showProjectFilter={true}
         />
 
         <VulnerabilityTable
           vulnerabilities={paginatedVulnerabilities}
-          onStatusChange={handleStatusChange}
+          onUpdate={handleUpdate}
           onSort={handleSort}
           sortBy={sortBy}
           sortDirection={sortDirection}

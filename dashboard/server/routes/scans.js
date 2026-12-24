@@ -7,22 +7,24 @@ const express = require('express');
 const router = express.Router();
 const { check, validationResult } = require('express-validator');
 const { Scan, Project, Vulnerability } = require('../models');
-const { authenticate } = require('../middleware/auth');
+const { authenticate, authenticateUpload } = require('../middleware/auth');
 const { saveScan, deleteScan, getScans, getFindingsOfProjects, countBy, compareScans } = require('../services/findings');
+const { alertAboutFindings } = require('../services/alerts');
 
 // Fields of a vulnerability that a scanner reports
 const REPORTED_FIELDS = ['ruleId', 'category', 'title', 'description', 'severity', 'location', 'line', 'column', 'snippet', 'remediation'];
 
 /**
  * @route   POST /api/scans
- * @desc    Create a new scan
- * @access  Private
+ * @desc    Create a new scan. With a project token, it always goes to the project
+ *          of the token, and "projectId" can be left out.
+ * @access  Private, or with a project token
  */
 router.post('/', [
-  authenticate,
+  authenticateUpload,
   express.json({ limit: process.env.MAX_SCAN_SIZE || '50mb' }),
   // Validation
-  check('projectId', 'Project ID is required').not().isEmpty(),
+  check('projectId', 'Project ID is required').if((value, { req }) => !req.projectToken).not().isEmpty(),
   check('scannerVersion', 'Scanner version is required').not().isEmpty(),
   check('summary', 'Summary is required').not().isEmpty(),
   check('summary.totalFiles', 'Total files is required').isNumeric(),
@@ -42,7 +44,8 @@ router.post('/', [
     return res.status(400).json({ errors: errors.array() });
   }
 
-  const { projectId, scannerVersion, summary, vulnerabilities = [], uncheckedRules } = req.body;
+  const { scannerVersion, summary, vulnerabilities = [], uncheckedRules } = req.body;
+  const projectId = req.body.projectId || req.projectToken.projectId;
 
   try {
     // Check if project exists and user is a member
@@ -52,17 +55,24 @@ router.post('/', [
       return res.status(404).json({ message: 'Project not found' });
     }
     
-    if (!project.isMember(req.user._id)) {
+    const allowed = req.projectToken
+      ? project._id.equals(req.projectToken.projectId)
+      : project.isMember(req.user._id);
+    if (!allowed) {
       return res.status(403).json({ message: 'Not authorized to add scans to this project' });
     }
 
-    const savedScan = await saveScan(
+    const { scan, newFindings } = await saveScan(
       { projectId, scannerVersion, summary, status: 'completed' },
       vulnerabilities.map(vulnerability => Object.fromEntries(REPORTED_FIELDS.map(field => [field, vulnerability[field]]))),
       uncheckedRules
     );
 
-    res.status(201).json(savedScan);
+    res.status(201).json(scan);
+
+    // The scan is saved, so a slow mail server must not hold up the scanner
+    alertAboutFindings(project._id, newFindings)
+      .catch(error => console.error('Alert error:', error.message));
   } catch (error) {
     if (error.name === 'ValidationError') {
       return res.status(400).json({ message: error.message });

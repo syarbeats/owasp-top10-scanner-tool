@@ -4,7 +4,7 @@
  */
 
 const jwt = require('jsonwebtoken');
-const { User } = require('../models');
+const { User, ProjectToken } = require('../models');
 
 // Get JWT secret from environment variables
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -46,6 +46,45 @@ exports.authenticate = async (req, res, next) => {
     }
     console.error('Auth middleware error:', error);
     res.status(500).json({ message: 'Server error' });
+  }
+};
+
+/**
+ * Middleware for uploading scans. Accepts a project token as well as a login,
+ * and sets req.projectToken for the former. No other route takes project tokens.
+ * @param {Object} req - Express request object
+ * @param {Object} res - Express response object
+ * @param {Function} next - Express next function
+ */
+exports.authenticateUpload = async (req, res, next) => {
+  const token = req.header('Authorization')?.replace('Bearer ', '');
+  if (!token || !ProjectToken.isProjectToken(token)) {
+    return exports.authenticate(req, res, next);
+  }
+
+  try {
+    req.projectToken = await ProjectToken.use(token);
+    if (!req.projectToken) {
+      return res.status(401).json({ message: 'This project token is wrong, expired or revoked' });
+    }
+    next();
+  } catch (error) {
+    console.error('Project token error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+};
+
+/**
+ * Middleware to check if user owns the project. Use it after isProjectMember.
+ * @param {Object} req - Express request object
+ * @param {Object} res - Express response object
+ * @param {Function} next - Express next function
+ */
+exports.isProjectOwner = (req, res, next) => {
+  if (req.project.owner.equals(req.user.id) || req.user.role === 'admin') {
+    next();
+  } else {
+    res.status(403).json({ message: 'Only the project owner can do this' });
   }
 };
 

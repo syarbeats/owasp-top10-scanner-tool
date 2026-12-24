@@ -11,7 +11,7 @@ import {
   Link,
   Button
 } from '@mui/material';
-import { BugReport as BugReportIcon, CheckCircle as CheckCircleIcon, Security as SecurityIcon, Warning as WarningIcon } from '@mui/icons-material';
+import { BugReport as BugReportIcon, CheckCircle as CheckCircleIcon, Download as DownloadIcon, Security as SecurityIcon, Settings as SettingsIcon, Warning as WarningIcon } from '@mui/icons-material';
 import { getProjectById } from '../redux/slices/projectSlice';
 import { 
   getProjectVulnerabilityStatsByCategory,
@@ -69,19 +69,27 @@ const ProjectDashboard = () => {
           <Typography color="textPrimary">{project.name}</Typography>
         </Breadcrumbs>
         
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 2 }}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, justifyContent: 'space-between', alignItems: 'center', mt: 2 }}>
           <Typography variant="h4">
             {project.name}
           </Typography>
-          <Button
-            component={RouterLink}
-            to={`/vulnerabilities/project/${projectId}`}
-            variant="contained"
-            color="primary"
-            startIcon={<SecurityIcon />}
-          >
-            View All Vulnerabilities
-          </Button>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+            <Button component={RouterLink} to={`/projects/${projectId}/settings`} startIcon={<SettingsIcon />}>
+              Team and Settings
+            </Button>
+            <Button component={RouterLink} to={`/reports?project=${projectId}`} startIcon={<DownloadIcon />}>
+              Report
+            </Button>
+            <Button
+              component={RouterLink}
+              to={`/vulnerabilities/project/${projectId}`}
+              variant="contained"
+              color="primary"
+              startIcon={<SecurityIcon />}
+            >
+              View All Vulnerabilities
+            </Button>
+          </Box>
         </Box>
       </Box>
 

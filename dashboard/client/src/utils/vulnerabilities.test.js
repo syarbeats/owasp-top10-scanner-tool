@@ -1,4 +1,4 @@
-import { filterVulnerabilities, sortVulnerabilities } from './vulnerabilities';
+import { filterVulnerabilities, getAssigneeOptions, sortVulnerabilities } from './vulnerabilities';
 
 const injection = {
   category: 'A03:2021 - Injection', severity: 'medium', status: 'open',
@@ -20,4 +20,16 @@ test('searches in the title and the file name', () => {
 test('sorts the most severe first', () => {
   expect(sortVulnerabilities(list, 'severity', 'desc')).toEqual([access, injection]);
   expect(sortVulnerabilities(list, 'severity', 'asc')).toEqual([injection, access]);
+});
+
+test('filters and sorts by who a finding is assigned to', () => {
+  const ana = { ...injection, assignedTo: { _id: '1', username: 'ana' } };
+  const budi = { ...injection, assignedTo: { _id: '2', username: 'budi' } };
+  const all = [budi, access, ana];
+  expect(getAssigneeOptions(all, { id: '1' })).toEqual([
+    { value: '1', label: 'Me' }, { value: 'nobody', label: 'Nobody' }, { value: '2', label: 'budi' }
+  ]);
+  expect(filterVulnerabilities(all, { assignee: '1' })).toEqual([ana]);
+  expect(filterVulnerabilities(all, { assignee: 'nobody' })).toEqual([access]);
+  expect(sortVulnerabilities(all, 'assignedTo', 'asc')).toEqual([access, ana, budi]);
 });
