@@ -180,6 +180,20 @@ program
     }
   });
 
+// Commands for AI agents
+program
+  .command('agent-scan')
+  .description('Scan a project and print a short JSON result for an AI agent. Never uses the dashboard')
+  .argument('[args...]')
+  .helpOption(false)
+  .allowUnknownOption()
+  .action(() => require('./src/agent/cli').runAgentScan(process.argv.slice(3)));
+
+program
+  .command('mcp')
+  .description('Start an MCP server on standard input and output, for AI agents that cannot run commands')
+  .action(() => require('./src/agent/mcp').startServer());
+
 // Parse command line arguments
 program.parse(process.argv);
 

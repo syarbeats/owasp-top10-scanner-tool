@@ -2,7 +2,7 @@
 name: owasp-scan
 description: Scans a project's source code and dependencies for OWASP Top Ten vulnerabilities (injection, XSS, broken access control, hardcoded secrets, weak cryptography, SSRF, vulnerable packages), then checks each finding in the code before reporting or fixing it. Use when asked for a security scan, security review, vulnerability check or OWASP check of a project, a branch or uncommitted changes.
 license: MIT
-compatibility: Needs Node.js 20.19+ or 22.12+, and a clone of owasp-top10-scanner-tool with its npm packages installed. Git is needed to scan only changed files, and internet access to check dependencies.
+compatibility: Needs Node.js 20.19+ or 22.12+, and either a clone of owasp-top10-scanner-tool with its npm packages installed, or npx, Git and internet access to download it. Git is needed to scan only changed files, and internet access to check dependencies.
 ---
 
 # OWASP scan
@@ -36,7 +36,11 @@ node <this-skill>/scripts/scan.js <project>
 
 If the user did not say what to scan, scan the whole project. For a branch or pull request, use `--changed-since`. Changed files are scanned in full, so some findings can be older than the change.
 
-If the script cannot find the scanner or its packages, it says what is missing. Ask the user before you download or install anything.
+If the script cannot find the scanner or its packages, it says what is missing. Ask the user before you download or install anything. If they agree to use npx, this command takes the same options and prints the same result:
+
+```bash
+npx --yes github:syarbeats/owasp-top10-scanner-tool agent-scan <project>
+```
 
 ## 2. Read the result
 

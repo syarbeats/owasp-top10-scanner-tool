@@ -52,13 +52,13 @@ node <scanner>/index.js scan <project> --offline --output html --output-file rep
 
 Keep `--offline`. Without it, the command looks up dependencies and also sends the results to the user's dashboard, if one is configured. Reports contain all findings, including the ones you judged false. JSON reports include the lines of code, so they may hold secrets.
 
-`<scanner>` is the clone of the scanner: `OWASP_SCANNER_HOME` if set, otherwise three folders above this skill's real `scripts` folder.
+`<scanner>` is the clone of the scanner: `OWASP_SCANNER_HOME` if set, otherwise three folders above this skill's real `scripts` folder. Without a clone, replace `node <scanner>/index.js` with `npx --yes github:syarbeats/owasp-top10-scanner-tool`, if the user agreed to that.
 
 ## Errors
 
 | Message | Do this |
 | --- | --- |
-| `The scanner is not in ...` | The skill was copied without the scanner. Ask the user where the clone is, and set `OWASP_SCANNER_HOME` to it |
+| `The scanner is not in ...` | The skill was copied without the scanner. Ask the user where the clone is, and set `OWASP_SCANNER_HOME` to it, or ask to use `npx` as SKILL.md describes |
 | `The scanner's packages are not installed` | Ask the user, then run `npm install` in that folder |
 | `Failed to load configuration file` | The JSON is not valid. Show the user the message and the file path. To scan without it, pass `--config` with a file that contains `{}`, and say that the user's settings were not used |
 | `Finding changed files needs Git and a Git repository` | Scan the whole project instead, and say so |
