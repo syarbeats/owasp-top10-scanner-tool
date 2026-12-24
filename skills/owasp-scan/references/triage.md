@@ -6,9 +6,9 @@ Contents: [Often missed](#often-missed) · [A01](#a01-broken-access-control) · 
 
 ## Often missed
 
-Search for these yourself, as the patterns are narrow and sensitive to upper and lower case:
+Search for these yourself, as the patterns are narrow:
 
-- **Secrets in other spellings.** `apiKey`, `API_KEY`, `jwtSecret` and `SECRET_KEY` are not found, only spellings such as `api_key` and `password`. Search without regard to case for `key`, `secret`, `token` and `password` next to a quoted value.
+- **Secrets in other forms.** The secrets rule finds names such as `apiKey`, `API_KEY` and `dbPassword`, but not names such as `token` or `privateKey`, values after a type (`apiKey: string = '...'`), or API keys with `-` or `_` in the value, such as `sk_live_...`. It does not read JSON files. Search without regard to case for `key`, `secret`, `token` and `password` next to a quoted value.
 - **SQL and commands built elsewhere.** The SQL rule needs the text inside a call named `db.query`, `connection.query`, `cursor.execute`, `mysql_query` or `mysqli_query`. SQL first built in a variable, joined with `+`, or run through another object, such as `pool.query`, is not found. Find how the project runs queries and commands, and read those places.
 - **Records of other users.** Lookups by an ID in raw SQL, without the owner in the query, are not found by A01:2021-002.
 
@@ -27,7 +27,7 @@ Search for these yourself, as the patterns are narrow and sensitive to upper and
 | Rule | Matches | Real when | Fix |
 | --- | --- | --- | --- |
 | A02:2021-001 | MD5, SHA-1, RC4, DES and 3DES | Used for passwords, signatures, tokens or encryption. Cache keys, ETags and file checksums without an attacker are fine | Passwords: argon2, scrypt or bcrypt. Integrity: SHA-256 or HMAC. Encryption: AES-GCM |
-| A02:2021-002 | A quoted value assigned to `password`, `api_key`, `jwt_secret` and similar lowercase names | The value is a working credential. Labels, placeholders and test values are not. A default such as `process.env.X \|\| 'value'` is real if production can run without X | Read it from the environment or a secret store, and replace the leaked value |
+| A02:2021-002 | A quoted value assigned to `password`, `apiKey`, `JWT_SECRET` and similar names, in upper or lower case | The value is a working credential. Labels, error messages, placeholders and test values are not. A default such as `process.env.X \|\| 'value'` is real if production can run without X | Read it from the environment or a secret store, and replace the leaked value |
 | A02:2021-003 | RSA or DSA keys of 512 or 1024 bits, and weak curves | Nearly always | RSA of 2048 bits or more, or P-256 |
 | A02:2021-004 | `Math.random()`, `rand(`, `random.choice(` and similar | The value must be hard to guess: tokens, IDs that give access, passwords, codes. Not for colours, delays, sampling or tests | `crypto.randomBytes`, `crypto.randomInt`, Python `secrets`, PHP `random_int` |
 | A02:2021-005 | Any `http://` address, including localhost, and turned off certificate checks | Private data goes over HTTP to another machine, or certificate checks are off in production. XML namespaces, localhost and comments are noise | Use HTTPS. Add the internal CA instead of turning checks off |

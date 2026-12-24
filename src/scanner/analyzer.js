@@ -52,17 +52,18 @@ async function analyzeFile(filePath, content, rules) {
  */
 async function applyRule(rule, filePath, content, lines, fileType) {
   const vulnerabilities = [];
+  const flags = rule.ignoreCase ? 'i' : '';
 
   // If the rule has a pattern, check for pattern matches
   if (rule.patterns) {
     for (const pattern of rule.patterns) {
-      const regex = new RegExp(pattern, 'g');
+      const regex = new RegExp(pattern, `g${flags}`);
       let match;
 
       // For line-by-line patterns
       if (rule.lineByLine) {
         lines.forEach((line, lineNumber) => {
-          const lineRegex = new RegExp(pattern);
+          const lineRegex = new RegExp(pattern, flags);
           if (lineRegex.test(line)) {
             vulnerabilities.push({
               ruleId: rule.id,
