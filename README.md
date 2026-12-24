@@ -332,7 +332,7 @@ The scanner can send results to a dashboard for visualization and tracking. The 
 - **Scan History**: View scan history and track vulnerabilities over time
 - **Vulnerability Management**: Track, assign, and update vulnerability status
 - **Visualization**: Interactive charts and graphs for vulnerability analysis
-- **Team Collaboration**: Invite team members to collaborate on projects
+- **Team Collaboration**: Add team members and assign findings to them
 
 ### Setting Up Dashboard Integration
 
@@ -354,6 +354,24 @@ The scanner can send results to a dashboard for visualization and tracking. The 
    ```bash
    node index.js scan /path/to/project
    ```
+
+### Sending Results From a Build
+
+A build does not need a personal login. The project owner can create a token in the dashboard, under **Team and settings** of the project. It can only add scans to that project. Set two environment variables:
+
+- `OWASP_SCANNER_API_URL`: address of the dashboard API, such as `https://dashboard.example.com/api`
+- `OWASP_SCANNER_TOKEN`: the token
+
+For example, in GitHub Actions, with the token saved as a repository secret:
+
+```yaml
+- run: node index.js scan /path/to/project
+  env:
+    OWASP_SCANNER_API_URL: https://dashboard.example.com/api
+    OWASP_SCANNER_TOKEN: ${{ secrets.OWASP_SCANNER_TOKEN }}
+```
+
+If `OWASP_SCANNER_TOKEN` is set, the scanner does not read the configuration file that `init` creates. A failed upload prints a message, but does not fail the build.
 
 For more information about the dashboard, see the [Dashboard README](./dashboard/README.md).
 

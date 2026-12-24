@@ -66,13 +66,17 @@ router.get('/:id', authenticate, async (req, res) => {
 
 /**
  * @route   PUT /api/vulnerabilities/:id
- * @desc    Update vulnerability status
+ * @desc    Update the status of a vulnerability, or who it is assigned to.
+ *          Use null for "assignedTo" to assign it to nobody.
  * @access  Private
  */
 router.put('/:id', [
   authenticate,
   // Validation
-  check('status', 'Status is required').isIn(['open', 'fixed', 'false-positive', 'ignored'])
+  check('status', 'Status or assigned user is required')
+    .if((value, { req }) => value !== undefined || req.body.assignedTo === undefined)
+    .isIn(['open', 'fixed', 'false-positive', 'ignored']),
+  check('assignedTo', 'Assigned user must be a user ID').optional({ values: 'null' }).isMongoId()
 ], async (req, res) => {
   // Check for validation errors
   const errors = validationResult(req);
@@ -104,7 +108,7 @@ router.put('/:id', [
     
     // A newer scan can have found it again. Its newest copy holds the status.
     const [{ _id }] = await getFindings(project, vulnerability.fingerprint);
-    const updateFields = { status };
+    const update = { $set: status ? { status } : {} };
     
     if (assignedTo) {
       // Check if assignedTo is a project member
@@ -112,10 +116,12 @@ router.put('/:id', [
         return res.status(400).json({ message: 'Assigned user must be a project member' });
       }
       
-      updateFields.assignedTo = assignedTo;
+      update.$set.assignedTo = assignedTo;
+    } else if (assignedTo === null) {
+      update.$unset = { assignedTo: 1 };
     }
     
-    await Vulnerability.updateOne({ _id }, { $set: updateFields }, { runValidators: true });
+    await Vulnerability.updateOne({ _id }, update, { runValidators: true });
     
     const [finding] = await getFindings(project, vulnerability.fingerprint);
     res.json(finding);

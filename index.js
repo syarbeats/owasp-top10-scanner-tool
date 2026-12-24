@@ -101,11 +101,13 @@ program
           const path = require('path');
           const os = require('os');
           
-          // Try to load API client from config file
+          // A token in the environment, as in a build, wins over the config file
           const configPath = path.join(os.homedir(), '.owasp-scanner', 'config.json');
           let apiClient;
           
-          if (fs.existsSync(configPath)) {
+          if (process.env.OWASP_SCANNER_TOKEN) {
+            apiClient = new ApiClient();
+          } else if (fs.existsSync(configPath)) {
             apiClient = ApiClient.fromConfigFile(configPath);
           } else {
             console.log(chalk.yellow('Dashboard configuration not found.'));
@@ -113,8 +115,8 @@ program
             return;
           }
           
-          // Check connection
-          const connected = await apiClient.checkConnection();
+          // Check connection. A project token can only send results.
+          const connected = apiClient.hasProjectToken() || await apiClient.checkConnection();
           if (!connected) {
             console.log(chalk.red('Failed to connect to dashboard. Please check your configuration.'));
             return;

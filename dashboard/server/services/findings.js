@@ -95,7 +95,8 @@ function countCategories(vulnerabilities) {
  * @param {Array<Object>} vulnerabilities - Vulnerabilities the scan found
  * @param {Array<string>} [uncheckedRules] - Rules that the scan could not check.
  *   What they found before is kept, as it would look fixed otherwise.
- * @returns {Promise<Object>} Saved scan
+ * @returns {Promise<Object>} The saved "scan", and "newFindings" with the open
+ *   vulnerabilities that the scan before did not find
  */
 async function saveScan(scanData, vulnerabilities, uncheckedRules = []) {
   const scan = new Scan(scanData);
@@ -108,6 +109,9 @@ async function saveScan(scanData, vulnerabilities, uncheckedRules = []) {
     ...takeOver(known.get(vulnerability.fingerprint), previousScanId),
     scanId: scan._id
   }));
+
+  const newFindings = rows.filter(({ fingerprint, status = 'open' }) =>
+    status === 'open' && !known.get(fingerprint)?.scanId.equals(previousScanId));
 
   const found = new Set(rows.map(row => row.fingerprint));
   for (const copy of known.values()) {
@@ -124,7 +128,8 @@ async function saveScan(scanData, vulnerabilities, uncheckedRules = []) {
   try {
     await scan.validate();
     await Vulnerability.insertMany(rows);
-    return await scan.save();
+    await scan.save();
+    return { scan, newFindings };
   } catch (error) {
     await Vulnerability.deleteMany({ scanId: scan._id });
     throw error;
@@ -146,7 +151,7 @@ async function deleteScan(scan) {
     .map(({ fingerprint, status, assignedTo }) => ({
       updateOne: {
         filter: { _id: earlierCopies.get(fingerprint)._id },
-        update: { $set: { status, ...(assignedTo ? { assignedTo } : {}) } }
+        update: { $set: { status, ...(assignedTo ? { assignedTo } : {}) }, ...(assignedTo ? {} : { $unset: { assignedTo: 1 } }) }
       }
     }));
   if (updates.length > 0) await Vulnerability.bulkWrite(updates);
@@ -168,7 +173,10 @@ async function getFindings(project, fingerprint) {
   const latest = scans[scans.length - 1];
   const scanDates = new Map(scans.map(scan => [String(scan._id), scan.createdAt]));
 
-  return (await getNewestCopies(scans.map(({ _id }) => _id), fingerprint)).map(copy => {
+  const copies = await getNewestCopies(scans.map(({ _id }) => _id), fingerprint);
+  await Vulnerability.populate(copies, { path: 'assignedTo', select: 'username email' });
+
+  return copies.map(copy => {
     const detected = copy.scanId.equals(latest._id);
     return {
       ...copy,
@@ -180,6 +188,12 @@ async function getFindings(project, fingerprint) {
       projectName: project.name
     };
   });
+}
+
+/** Take a user's name off all vulnerabilities of a project */
+async function unassignUser(projectId, userId) {
+  const scanIds = await Scan.distinct('_id', { projectId });
+  await Vulnerability.updateMany({ scanId: { $in: scanIds }, assignedTo: userId }, { $unset: { assignedTo: 1 } });
 }
 
 /** Get the findings of several projects in one list */
@@ -330,6 +344,7 @@ module.exports = {
   getScans,
   getFindings,
   getFindingsOfProjects,
+  unassignUser,
   countBy,
   compareScans,
   getScanHistory,

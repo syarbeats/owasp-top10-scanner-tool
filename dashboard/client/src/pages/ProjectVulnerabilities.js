@@ -16,7 +16,7 @@ import {
   getProjectVulnerabilities,
   getProjectVulnerabilityStatsByCategory,
   getProjectVulnerabilityStatsBySeverity,
-  updateVulnerabilityStatus
+  updateVulnerability
 } from '../redux/slices/vulnerabilitySlice';
 import { getProjects } from '../redux/slices/projectSlice';
 import {
@@ -24,6 +24,7 @@ import {
   SEVERITIES,
   STATUSES,
   filterVulnerabilities,
+  getAssigneeOptions,
   sortVulnerabilities
 } from '../utils/vulnerabilities';
 
@@ -36,6 +37,7 @@ const ProjectVulnerabilities = () => {
     (state) => state.vulnerabilities
   );
   const { projects } = useSelector((state) => state.projects);
+  const { user } = useSelector((state) => state.auth);
   const currentProject = useSelector((state) => 
     state.projects.projects.find(p => p._id === projectId)
   );
@@ -49,6 +51,7 @@ const ProjectVulnerabilities = () => {
     severity: '',
     category: '',
     status: '',
+    assignee: '',
     search: '',
     projectId: projectId // Initialize with current project ID
   });
@@ -102,15 +105,16 @@ const ProjectVulnerabilities = () => {
       severity: '',
       category: '',
       status: '',
+      assignee: '',
       search: '',
       projectId: projectId // Keep the current project selected
     });
     setPage(0);
   };
 
-  const handleStatusChange = async (vulnerabilityId, newStatus) => {
-    await dispatch(updateVulnerabilityStatus({ id: vulnerabilityId, status: newStatus }));
-    // Refresh project-specific data after status update
+  const handleUpdate = async (id, changes) => {
+    await dispatch(updateVulnerability({ id, ...changes }));
+    // Refresh project-specific data after the update
     dispatch(getProjectVulnerabilities(projectId));
     dispatch(getProjectVulnerabilityStatsByCategory(projectId));
     dispatch(getProjectVulnerabilityStatsBySeverity(projectId));
@@ -166,13 +170,14 @@ const ProjectVulnerabilities = () => {
           severityOptions={SEVERITIES}
           categoryOptions={CATEGORIES}
           statusOptions={STATUSES}
+          assigneeOptions={getAssigneeOptions(vulnerabilities, user)}
           projectOptions={projects}
           showProjectFilter={true}
         />
 
         <VulnerabilityTable
           vulnerabilities={paginatedVulnerabilities}
-          onStatusChange={handleStatusChange}
+          onUpdate={handleUpdate}
           onSort={handleSort}
           sortBy={sortBy}
           sortDirection={sortDirection}

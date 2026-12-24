@@ -12,9 +12,11 @@ import Dashboard from './pages/Dashboard';
 import Projects from './pages/Projects';
 import ProjectForm from './pages/ProjectForm';
 import ProjectDashboard from './pages/ProjectDashboard';
+import ProjectSettings from './pages/ProjectSettings';
 import ScanComparison from './pages/ScanComparison';
 import Vulnerabilities from './pages/Vulnerabilities';
 import ProjectVulnerabilities from './pages/ProjectVulnerabilities';
+import Reports from './pages/Reports';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import NotFound from './pages/NotFound';
@@ -49,7 +51,9 @@ function App() {
           <Route path="projects" element={<Projects />} />
           <Route path="projects/new" element={<ProjectForm key="new" />} />
           <Route path="projects/:projectId/edit" element={<ProjectForm key="edit" />} />
+          <Route path="projects/:projectId/settings" element={<ProjectSettings />} />
           <Route path="projects/:projectId/scans/:scanId" element={<ScanComparison />} />
+          <Route path="reports" element={<Reports />} />
           {/* Vulnerability routes */}
           <Route path="vulnerabilities" element={<Vulnerabilities />} />
           <Route path="vulnerabilities/project/:projectId" element={<ProjectVulnerabilities />} />

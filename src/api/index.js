@@ -16,6 +16,9 @@ const DEFAULT_CONFIG_PATH = path.join(os.homedir(), '.owasp-scanner', 'config.js
 // Rule that needs the network to check dependencies
 const DEPENDENCY_RULE_ID = 'A06:2021-001';
 
+// Tokens that the dashboard creates for builds start with this
+const PROJECT_TOKEN_PREFIX = 'owasp_ci_';
+
 /**
  * API Client for communicating with the OWASP Scanner Dashboard
  */
@@ -24,7 +27,7 @@ class ApiClient {
    * Create a new API client
    * @param {Object} options - Client options
    * @param {string} options.apiUrl - API URL
-   * @param {string} options.token - JWT token
+   * @param {string} options.token - JWT token, or a token for one project
    * @param {string} options.projectId - Project ID
    * @param {boolean} options.debug - Enable debug mode
    */
@@ -64,6 +67,15 @@ class ApiClient {
         return Promise.reject(error);
       });
     }
+  }
+  
+  /**
+   * Check if the client uses a token for one project. Such a token can only
+   * send results, and the dashboard knows the project.
+   * @returns {boolean} True for a project token
+   */
+  hasProjectToken() {
+    return Boolean(this.token) && this.token.startsWith(PROJECT_TOKEN_PREFIX);
   }
   
   /**
@@ -262,7 +274,7 @@ class ApiClient {
    * @returns {Promise<Object>} API response
    */
   async sendResults(results, projectId = this.projectId) {
-    if (!projectId) {
+    if (!projectId && !this.hasProjectToken()) {
       throw new Error('Project ID is required');
     }
     

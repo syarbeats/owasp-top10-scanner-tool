@@ -28,13 +28,29 @@ export const capitalize = text => text.charAt(0).toUpperCase() + text.slice(1);
 export const formatDateTime = date =>
   new Date(date).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
+// Filter value for vulnerabilities that are not assigned
+const NOBODY = 'nobody';
+
+/** Get the choices for the "Assigned to" filter: the user, nobody, and everyone else with an assignment */
+export const getAssigneeOptions = (vulnerabilities, user) => {
+  const others = new Map(vulnerabilities
+    .filter(({ assignedTo }) => assignedTo && assignedTo._id !== user?.id)
+    .map(({ assignedTo }) => [assignedTo._id, assignedTo.username]));
+  return [
+    ...(user ? [{ value: user.id, label: 'Me' }] : []),
+    { value: NOBODY, label: 'Nobody' },
+    ...[...others].map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label))
+  ];
+};
+
 /** Find the vulnerabilities that match all filters that are set */
-export const filterVulnerabilities = (vulnerabilities, { severity, category, status, search }) => {
+export const filterVulnerabilities = (vulnerabilities, { severity, category, status, assignee, search }) => {
   const text = (search || '').toLowerCase();
   return vulnerabilities.filter(vulnerability =>
     (!severity || vulnerability.severity === severity) &&
     (!category || vulnerability.category === category) &&
     (!status || vulnerability.status === status) &&
+    (!assignee || (vulnerability.assignedTo?._id || NOBODY) === assignee) &&
     (!text || ['title', 'description', 'location', 'projectName']
       .some(field => (vulnerability[field] || '').toLowerCase().includes(text)))
   );
@@ -45,6 +61,7 @@ export const sortVulnerabilities = (vulnerabilities, column, direction) => {
   const compare = (a, b) => {
     if (column === 'severity') return SEVERITIES.indexOf(b.severity) - SEVERITIES.indexOf(a.severity);
     if (column === 'firstFoundAt') return new Date(a.firstFoundAt) - new Date(b.firstFoundAt);
+    if (column === 'assignedTo') return (a.assignedTo?.username || '').localeCompare(b.assignedTo?.username || '');
     return (a[column] || '').localeCompare(b[column] || '');
   };
   return [...vulnerabilities].sort((a, b) => (direction === 'asc' ? compare(a, b) : compare(b, a)));

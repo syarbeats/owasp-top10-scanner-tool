@@ -27,6 +27,18 @@ const ProjectSchema = new Schema({
     type: Schema.Types.ObjectId,
     ref: 'User'
   }],
+  // Where to report new critical findings
+  alerts: {
+    email: {
+      type: Boolean,
+      default: false
+    },
+    // Anyone who has this address can post to the channel, so it is only read on purpose
+    slackWebhookUrl: {
+      type: String,
+      select: false
+    }
+  },
   createdAt: {
     type: Date,
     default: Date.now

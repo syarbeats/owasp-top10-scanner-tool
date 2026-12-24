@@ -16,11 +16,11 @@ import {
 import VulnerabilityTable from '../components/vulnerabilities/VulnerabilityTable';
 import { getProjectById } from '../redux/slices/projectSlice';
 import { compareScans, getProjectScans } from '../redux/slices/scanSlice';
-import { updateVulnerabilityStatus } from '../redux/slices/vulnerabilitySlice';
+import { updateVulnerability } from '../redux/slices/vulnerabilitySlice';
 import { formatDateTime, sortVulnerabilities } from '../utils/vulnerabilities';
 
 /** Table of one group of vulnerabilities, with its own order and page */
-const ChangeGroup = ({ title, hint, vulnerabilities, onStatusChange }) => {
+const ChangeGroup = ({ title, hint, vulnerabilities, onUpdate }) => {
   const [sort, setSort] = useState({ column: 'severity', direction: 'desc' });
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -33,7 +33,7 @@ const ChangeGroup = ({ title, hint, vulnerabilities, onStatusChange }) => {
         <VulnerabilityTable
           vulnerabilities={sortVulnerabilities(vulnerabilities, sort.column, sort.direction)
             .slice(page * rowsPerPage, (page + 1) * rowsPerPage)}
-          onStatusChange={onStatusChange}
+          onUpdate={onUpdate}
           onSort={(column, direction) => setSort({ column, direction })}
           sortBy={sort.column}
           sortDirection={sort.direction}
@@ -73,8 +73,8 @@ const ScanComparison = () => {
     dispatch(compareScans({ id: scanId, otherId }));
   }, [dispatch, scanId, otherId]);
 
-  const handleStatusChange = async (id, status) => {
-    await dispatch(updateVulnerabilityStatus({ id, status }));
+  const handleUpdate = async (id, changes) => {
+    await dispatch(updateVulnerability({ id, ...changes }));
     dispatch(compareScans({ id: scanId, otherId }));
   };
 
@@ -82,7 +82,7 @@ const ScanComparison = () => {
   const earlierScans = scans.slice(scans.findIndex(({ _id }) => _id === scanId) + 1);
   const ready = comparison?.scan._id === scanId;
   const before = ready && comparison.comparedWith;
-  const groupProps = { onStatusChange: handleStatusChange };
+  const groupProps = { onUpdate: handleUpdate };
 
   return (
     <Container maxWidth="xl">

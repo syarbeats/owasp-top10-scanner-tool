@@ -8,7 +8,10 @@ A web-based dashboard for visualizing and tracking OWASP Top Ten vulnerabilities
 - **Scan History**: View scan history and track vulnerabilities over time
 - **Vulnerability Management**: Track, assign, and update vulnerability status
 - **Visualization**: Interactive charts and graphs for vulnerability analysis
-- **Team Collaboration**: Invite team members to collaborate on projects
+- **Team Collaboration**: Add team members to projects and assign findings to them
+- **Reports**: Download the findings of a project as PDF or CSV
+- **CI Tokens**: Upload scans from a build without a personal login
+- **Alerts**: Get an email or Slack message about new critical findings
 - **API Integration**: Seamless integration with the OWASP Scanner CLI tool
 
 ## Architecture
@@ -24,7 +27,7 @@ The dashboard is built using the MERN stack:
 
 ### Prerequisites
 
-- Node.js (v14 or higher)
+- Node.js (v20 or higher)
 - MongoDB (v4.4 or higher)
 - OWASP Scanner CLI tool
 
@@ -45,7 +48,7 @@ The dashboard is built using the MERN stack:
    ```bash
    cp server/.env.example server/.env
    ```
-   Edit the `.env` file to set your MongoDB connection string and JWT secret.
+   Edit the `.env` file to set your MongoDB connection string and JWT secret. The other settings are optional.
 
 4. Start the development server:
    ```bash
@@ -70,6 +73,8 @@ To integrate the CLI scanner with the dashboard:
    owasp-scanner scan /path/to/project
    ```
 
+In a build, use a [CI token](#ci-tokens) instead of steps 1 and 2.
+
 The server accepts scans of up to 50 MB. Set `MAX_SCAN_SIZE` (for example `100mb`) in `server/.env` to change this.
 
 ## Dashboard Usage
@@ -84,7 +89,7 @@ The server accepts scans of up to 50 MB. Set `MAX_SCAN_SIZE` (for example `100mb
 
 - **Create Project**: Create a new project for scanning
 - **Project Details**: View project details and scan history
-- **Team Management**: Invite team members to collaborate on projects
+- **Team Management**: Add people who have an account, by email, under **Team and Settings** of the project. Only the owner can change the team.
 
 ### Vulnerability Management
 
@@ -92,7 +97,7 @@ The server accepts scans of up to 50 MB. Set `MAX_SCAN_SIZE` (for example `100mb
 - **See Details**: Select a finding to see its file, line and code, and how to fix it
 - **Filter and Search**: Filter vulnerabilities by category, severity, or status
 - **Update Status**: Mark vulnerabilities as fixed, false positive, or ignored
-- **Assign Vulnerabilities**: Assign vulnerabilities to team members
+- **Assign Vulnerabilities**: Open a finding to assign it to a team member. Use the "Assigned to" filter to see your own.
 
 ### Repeated Scans
 
@@ -106,6 +111,23 @@ The dashboard recognises a finding when a later scan reports it again, even if t
 The project page has a trend chart and the scan history. Select a scan to see what is new, fixed or still found compared with an earlier scan.
 
 The server links scans that were saved by earlier versions of the dashboard when it starts. Statuses that were lost through a repeated scan are restored.
+
+### Reports
+
+The **Reports** page downloads the findings of a project as a PDF, or as a CSV file for a spreadsheet. Dates are in UTC. The PDF shows letters outside Western European alphabets as `?`; the CSV file keeps them. Reports contain lines of code, which can include passwords that the scanner found.
+
+### CI Tokens
+
+The project owner creates tokens under **Team and Settings**. A token can only add scans to its project. The dashboard shows it once and stores only a hash. Set it in the build as `OWASP_SCANNER_TOKEN`, and the address of the API as `OWASP_SCANNER_API_URL`. The [scanner guide](../README.md#sending-results-from-a-build) has an example.
+
+### Alerts
+
+The project owner turns alerts on under **Team and Settings**. They are off at first. When a scan finds critical problems that the scan before did not find, the dashboard sends one message with their titles and places, but without code.
+
+- **Slack**: Create an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) and enter its address. For a service with compatible webhooks, add its origin to `SLACK_WEBHOOK_ORIGINS` in `server/.env`.
+- **Email**: Set `SMTP_HOST` and `ALERT_FROM` in `server/.env`, and the other `SMTP_` settings that your mail server needs. Messages go to the owner and all team members.
+
+Set `DASHBOARD_URL` to the address of the dashboard, so that links in messages work for everyone. If a message cannot be sent, the reason is in the server log. **Send a test message** shows it as well.
 
 ### Visualization
 
@@ -132,11 +154,17 @@ The dashboard provides a RESTful API for integration with the CLI scanner and ot
 - `PUT /api/projects/:id`: Update project
 - `DELETE /api/projects/:id`: Delete project
 - `POST /api/projects/:id/team`: Add user to project team
+- `DELETE /api/projects/:id/team/:userId`: Remove user from project team
+- `GET /api/projects/:id/report?format=pdf`: Download a report (`pdf` or `csv`), optionally with `&status=open`
+- `GET`, `POST /api/projects/:id/tokens`: List or create CI tokens
+- `DELETE /api/projects/:id/tokens/:tokenId`: Revoke a CI token
+- `GET`, `PUT /api/projects/:id/alerts`: Get or change alert settings
+- `POST /api/projects/:id/alerts/test`: Send a test message
 
 ### Scans
 
 - `GET /api/projects/:id/scans`: List all scans for a project, with the changes in each
-- `POST /api/scans`: Create a new scan (used by CLI scanner)
+- `POST /api/scans`: Create a new scan (used by CLI scanner, also with a CI token)
 - `GET /api/scans/:id`: Get scan details
 - `GET /api/scans/:id/compare`: Compare a scan with the one before, or with `?with=<scan id>`
 - `DELETE /api/scans/:id`: Delete scan
@@ -145,7 +173,7 @@ The dashboard provides a RESTful API for integration with the CLI scanner and ot
 
 - `GET /api/scans/:id/vulnerabilities`: List all vulnerabilities for a scan
 - `GET /api/projects/:id/vulnerabilities`: List all vulnerabilities for a project
-- `PUT /api/vulnerabilities/:id`: Update vulnerability status
+- `PUT /api/vulnerabilities/:id`: Update `status` or `assignedTo`
 - `GET /api/vulnerabilities/stats`: Get vulnerability statistics
 
 ## Tests

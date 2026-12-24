@@ -14,7 +14,8 @@ import {
 import {
   Dashboard as DashboardIcon,
   Folder as ProjectsIcon,
-  BugReport as VulnerabilitiesIcon
+  BugReport as VulnerabilitiesIcon,
+  Assessment as ReportsIcon
 } from '@mui/icons-material';
 
 // Sidebar width
@@ -44,6 +45,11 @@ const Sidebar = ({ open }) => {
       text: 'Vulnerabilities',
       icon: <VulnerabilitiesIcon />,
       path: '/vulnerabilities'
+    },
+    {
+      text: 'Reports',
+      icon: <ReportsIcon />,
+      path: '/reports'
     }
   ];
   

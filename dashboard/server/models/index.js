@@ -7,10 +7,12 @@ const User = require('./User');
 const Project = require('./Project');
 const Scan = require('./Scan');
 const Vulnerability = require('./Vulnerability');
+const ProjectToken = require('./ProjectToken');
 
 module.exports = {
   User,
   Project,
   Scan,
-  Vulnerability
+  Vulnerability,
+  ProjectToken
 };
