@@ -32,10 +32,7 @@ const Layout = () => {
       />
       
       {/* Sidebar */}
-      <Sidebar 
-        open={sidebarOpen} 
-        toggleSidebar={toggleSidebar}
-      />
+      <Sidebar open={sidebarOpen} />
       
       {/* Main content */}
       <Box

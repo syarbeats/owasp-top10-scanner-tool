@@ -23,6 +23,7 @@ const StatCard = ({ title, value, icon, color }) => {
             backgroundColor: color,
             color: 'white',
             borderRadius: '50%',
+            flexShrink: 0,
             width: 60,
             height: 60,
             mr: 2

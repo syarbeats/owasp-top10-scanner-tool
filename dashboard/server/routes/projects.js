@@ -8,6 +8,7 @@ const router = express.Router();
 const { check, validationResult } = require('express-validator');
 const { Project, Scan, Vulnerability } = require('../models');
 const { authenticate, isProjectMember, isAdmin } = require('../middleware/auth');
+const { getFindings, countBy, getScanHistory } = require('../services/findings');
 
 /**
  * @route   GET /api/projects
@@ -256,15 +257,12 @@ router.delete('/:id/team/:userId', [authenticate, isProjectMember], async (req, 
 
 /**
  * @route   GET /api/projects/:id/scans
- * @desc    Get all scans for a project
+ * @desc    Get all scans for a project, newest first, with the changes in each
  * @access  Private
  */
 router.get('/:id/scans', [authenticate, isProjectMember], async (req, res) => {
   try {
-    const scans = await Scan.find({ projectId: req.params.id })
-      .sort({ createdAt: -1 });
-    
-    res.json(scans);
+    res.json(await getScanHistory(req.project._id));
   } catch (error) {
     console.error('Get project scans error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -278,15 +276,7 @@ router.get('/:id/scans', [authenticate, isProjectMember], async (req, res) => {
  */
 router.get('/:id/vulnerabilities', [authenticate, isProjectMember], async (req, res) => {
   try {
-    // Get all scans for this project
-    const scans = await Scan.find({ projectId: req.params.id });
-    const scanIds = scans.map(scan => scan._id);
-    
-    // Get vulnerabilities for all scans
-    const vulnerabilities = await Vulnerability.find({ scanId: { $in: scanIds } })
-      .sort({ severity: 1, createdAt: -1 });
-    
-    res.json(vulnerabilities);
+    res.json(await getFindings(req.project));
   } catch (error) {
     console.error('Get project vulnerabilities error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -300,45 +290,22 @@ router.get('/:id/vulnerabilities', [authenticate, isProjectMember], async (req, 
  */
 router.get('/:id/scans/stats', [authenticate, isProjectMember], async (req, res) => {
   try {
-    const scans = await Scan.find({ projectId: req.params.id });
-    
-    // Calculate stats
-    const stats = {
-      totalScans: scans.length,
-      lastScan: scans.length > 0 ? scans[0].createdAt : null,
-      totalVulnerabilities: 0,
-      openVulnerabilities: 0,
-      fixedVulnerabilities: 0,
-      falsePositives: 0,
-      ignoredVulnerabilities: 0
-    };
+    const scans = await Scan.find({ projectId: req.params.id, status: 'completed' })
+      .sort({ createdAt: -1 }).select('createdAt');
+    const findings = await getFindings(req.project);
+    const countStatus = status => findings.filter(finding => finding.status === status).length;
 
-    // Get all vulnerabilities for these scans
-    const scanIds = scans.map(scan => scan._id);
-    const vulnerabilities = await Vulnerability.find({ scanId: { $in: scanIds } });
-
-    // Count vulnerabilities
-    stats.totalVulnerabilities = vulnerabilities.length;
-
-    // Count by status
-    vulnerabilities.forEach(vuln => {
-      switch (vuln.status) {
-        case 'open':
-          stats.openVulnerabilities++;
-          break;
-        case 'fixed':
-          stats.fixedVulnerabilities++;
-          break;
-        case 'false-positive':
-          stats.falsePositives++;
-          break;
-        case 'ignored':
-          stats.ignoredVulnerabilities++;
-          break;
+    res.json({
+      scanStats: {
+        totalScans: scans.length,
+        lastScan: scans.length > 0 ? scans[0].createdAt : null,
+        totalVulnerabilities: findings.length,
+        openVulnerabilities: countStatus('open'),
+        fixedVulnerabilities: countStatus('fixed'),
+        falsePositives: countStatus('false-positive'),
+        ignoredVulnerabilities: countStatus('ignored')
       }
     });
-
-    res.json({ scanStats: stats });
   } catch (error) {
     console.error('Get project scan stats error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -352,18 +319,7 @@ router.get('/:id/scans/stats', [authenticate, isProjectMember], async (req, res)
  */
 router.get('/:id/vulnerabilities/stats/by-category', [authenticate, isProjectMember], async (req, res) => {
   try {
-    // Get all scans for this project
-    const scans = await Scan.find({ projectId: req.params.id });
-    const scanIds = scans.map(scan => scan._id);
-    
-    // Aggregate vulnerabilities by category
-    const stats = await Vulnerability.aggregate([
-      { $match: { scanId: { $in: scanIds } } },
-      { $group: { _id: '$category', count: { $sum: 1 } } },
-      { $sort: { count: -1 } }
-    ]);
-    
-    res.json(stats);
+    res.json(countBy(await getFindings(req.project), 'category'));
   } catch (error) {
     console.error('Get project vulnerability stats by category error:', error);
     res.status(500).json({ message: 'Server error' });
@@ -377,18 +333,7 @@ router.get('/:id/vulnerabilities/stats/by-category', [authenticate, isProjectMem
  */
 router.get('/:id/vulnerabilities/stats/by-severity', [authenticate, isProjectMember], async (req, res) => {
   try {
-    // Get all scans for this project
-    const scans = await Scan.find({ projectId: req.params.id });
-    const scanIds = scans.map(scan => scan._id);
-    
-    // Aggregate vulnerabilities by severity
-    const stats = await Vulnerability.aggregate([
-      { $match: { scanId: { $in: scanIds } } },
-      { $group: { _id: '$severity', count: { $sum: 1 } } },
-      { $sort: { _id: -1 } }
-    ]);
-    
-    res.json(stats);
+    res.json(countBy(await getFindings(req.project), 'severity'));
   } catch (error) {
     console.error('Get project vulnerability stats by severity error:', error);
     res.status(500).json({ message: 'Server error' });

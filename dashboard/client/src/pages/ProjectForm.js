@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   Box,
   Button,
@@ -13,24 +13,36 @@ import {
   TextField,
   Typography
 } from '@mui/material';
-import { createProject } from '../redux/slices/projectSlice';
+import { createProject, getProjectById, updateProject } from '../redux/slices/projectSlice';
 
 /**
- * NewProject component
- * Form for creating a new project
+ * ProjectForm component
+ * Form for creating a project, or for editing the one in the URL
  */
-const NewProject = () => {
+const ProjectForm = () => {
+  const { projectId } = useParams();
   const dispatch = useDispatch();
   const navigate = useNavigate();
   
   // Get loading state from Redux store
-  const { loading } = useSelector(state => state.projects);
+  const { loading, project } = useSelector(state => state.projects);
   
   // Form state
   const [formData, setFormData] = useState({
     name: '',
     description: ''
   });
+  
+  // Fill in the project to edit
+  useEffect(() => {
+    if (projectId) dispatch(getProjectById(projectId));
+  }, [dispatch, projectId]);
+  
+  useEffect(() => {
+    if (projectId && project?._id === projectId) {
+      setFormData({ name: project.name, description: project.description || '' });
+    }
+  }, [projectId, project]);
   
   // Form validation state
   const [errors, setErrors] = useState({});
@@ -82,11 +94,12 @@ const NewProject = () => {
       return;
     }
     
-    // Dispatch create project action
-    const resultAction = await dispatch(createProject(formData));
+    // Create or update the project
+    const save = projectId ? updateProject : createProject;
+    const resultAction = await dispatch(save(projectId ? { id: projectId, formData } : formData));
     
     // Navigate to projects list on success
-    if (createProject.fulfilled.match(resultAction)) {
+    if (save.fulfilled.match(resultAction)) {
       navigate('/projects');
     }
   };
@@ -100,7 +113,7 @@ const NewProject = () => {
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 3 }}>
         <Typography variant="h4" component="h1" gutterBottom>
-          Create New Project
+          {projectId ? 'Edit Project' : 'Create New Project'}
         </Typography>
       </Box>
       
@@ -157,7 +170,7 @@ const NewProject = () => {
                   disabled={loading}
                   startIcon={loading && <CircularProgress size={20} />}
                 >
-                  {loading ? 'Creating...' : 'Create Project'}
+                  {projectId ? 'Save Changes' : loading ? 'Creating...' : 'Create Project'}
                 </Button>
               </Box>
             </Grid>
@@ -168,4 +181,4 @@ const NewProject = () => {
   );
 };
 
-export default NewProject;
+export default ProjectForm;

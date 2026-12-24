@@ -10,8 +10,9 @@ import PrivateRoute from './components/auth/PrivateRoute';
 // Pages
 import Dashboard from './pages/Dashboard';
 import Projects from './pages/Projects';
-import NewProject from './pages/NewProject';
+import ProjectForm from './pages/ProjectForm';
 import ProjectDashboard from './pages/ProjectDashboard';
+import ScanComparison from './pages/ScanComparison';
 import Vulnerabilities from './pages/Vulnerabilities';
 import ProjectVulnerabilities from './pages/ProjectVulnerabilities';
 import Login from './pages/Login';
@@ -46,7 +47,9 @@ function App() {
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="dashboard/project/:projectId" element={<ProjectDashboard />} />
           <Route path="projects" element={<Projects />} />
-          <Route path="projects/new" element={<NewProject />} />
+          <Route path="projects/new" element={<ProjectForm key="new" />} />
+          <Route path="projects/:projectId/edit" element={<ProjectForm key="edit" />} />
+          <Route path="projects/:projectId/scans/:scanId" element={<ScanComparison />} />
           {/* Vulnerability routes */}
           <Route path="vulnerabilities" element={<Vulnerabilities />} />
           <Route path="vulnerabilities/project/:projectId" element={<ProjectVulnerabilities />} />

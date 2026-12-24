@@ -11,28 +11,33 @@ import {
   Link,
   Button
 } from '@mui/material';
-import { Security as SecurityIcon } from '@mui/icons-material';
+import { BugReport as BugReportIcon, CheckCircle as CheckCircleIcon, Security as SecurityIcon, Warning as WarningIcon } from '@mui/icons-material';
 import { getProjectById } from '../redux/slices/projectSlice';
 import { 
   getProjectVulnerabilityStatsByCategory,
   getProjectVulnerabilityStatsBySeverity 
 } from '../redux/slices/vulnerabilitySlice';
+import { getProjectScans } from '../redux/slices/scanSlice';
 import StatCard from '../components/dashboard/StatCard';
 import VulnerabilityStats from '../components/vulnerabilities/VulnerabilityStats';
 import EmptyChartState from '../components/dashboard/EmptyChartState';
+import ScanHistory from '../components/scans/ScanHistory';
 
 const ProjectDashboard = () => {
   const { projectId } = useParams();
   const dispatch = useDispatch();
   
   const project = useSelector(state => 
-    state.projects.projects.find(p => p._id === projectId)
+    // The list is empty when this page is opened directly
+    [state.projects.project, ...state.projects.projects].find(p => p?._id === projectId)
   );
+  const { scans } = useSelector(state => state.scans);
   const { severityStats, categoryStats, loading } = useSelector(state => state.vulnerabilities);
 
   useEffect(() => {
     if (projectId) {
       dispatch(getProjectById(projectId));
+      dispatch(getProjectScans(projectId));
       dispatch(getProjectVulnerabilityStatsByCategory(projectId));
       dispatch(getProjectVulnerabilityStatsBySeverity(projectId));
     }
@@ -48,7 +53,8 @@ const ProjectDashboard = () => {
     );
   }
 
-  const totalVulnerabilities = severityStats.reduce((total, stat) => total + stat.count, 0);
+  const sum = field => severityStats.reduce((total, stat) => total + stat[field], 0);
+  const totalVulnerabilities = sum('count');
 
   return (
     <Container maxWidth="xl">
@@ -83,39 +89,39 @@ const ProjectDashboard = () => {
         <Grid item xs={12} md={4}>
           <StatCard
             title="Total Vulnerabilities"
-            value={totalVulnerabilities}
-            trend={null}
-            loading={loading}
+            value={loading ? '…' : totalVulnerabilities}
+            icon={<BugReportIcon fontSize="large" />}
+            color="#1976d2"
           />
         </Grid>
         <Grid item xs={12} md={4}>
           <StatCard
             title="Open Vulnerabilities"
-            value={severityStats.reduce((total, stat) => {
-              if (stat.status === 'open') return total + stat.count;
-              return total;
-            }, 0)}
-            trend={null}
-            loading={loading}
+            value={loading ? '…' : sum('open')}
+            icon={<WarningIcon fontSize="large" />}
+            color="#d32f2f"
           />
         </Grid>
         <Grid item xs={12} md={4}>
           <StatCard
             title="Fixed Vulnerabilities"
-            value={severityStats.reduce((total, stat) => {
-              if (stat.status === 'fixed') return total + stat.count;
-              return total;
-            }, 0)}
-            trend={null}
-            loading={loading}
+            value={loading ? '…' : sum('fixed')}
+            icon={<CheckCircleIcon fontSize="large" />}
+            color="#2e7d32"
           />
         </Grid>
+
+        {scans.length > 0 && (
+          <Grid item xs={12}>
+            <ScanHistory key={projectId} projectId={projectId} scans={scans} />
+          </Grid>
+        )}
 
         <Grid item xs={12}>
           {totalVulnerabilities > 0 ? (
             <VulnerabilityStats
               severityStats={severityStats}
-              statusStats={categoryStats}
+              categoryStats={categoryStats}
               loading={loading}
             />
           ) : (

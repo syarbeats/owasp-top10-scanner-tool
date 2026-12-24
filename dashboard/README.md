@@ -70,6 +70,8 @@ To integrate the CLI scanner with the dashboard:
    owasp-scanner scan /path/to/project
    ```
 
+The server accepts scans of up to 50 MB. Set `MAX_SCAN_SIZE` (for example `100mb`) in `server/.env` to change this.
+
 ## Dashboard Usage
 
 ### User Management
@@ -87,9 +89,23 @@ To integrate the CLI scanner with the dashboard:
 ### Vulnerability Management
 
 - **View Vulnerabilities**: Browse vulnerabilities by project or scan
+- **See Details**: Select a finding to see its file, line and code, and how to fix it
 - **Filter and Search**: Filter vulnerabilities by category, severity, or status
 - **Update Status**: Mark vulnerabilities as fixed, false positive, or ignored
 - **Assign Vulnerabilities**: Assign vulnerabilities to team members
+
+### Repeated Scans
+
+The dashboard recognises a finding when a later scan reports it again, even if the code moved to another line. It counts each finding once:
+
+- A status that you set stays when the project is scanned again.
+- A finding that the latest scan does not report any more counts as fixed. This includes findings that you accepted in a baseline or with an ignore comment, and those in files that you excluded.
+- A fixed finding that comes back is open again.
+- If the scanner could not check dependencies, earlier findings about them are kept.
+
+The project page has a trend chart and the scan history. Select a scan to see what is new, fixed or still found compared with an earlier scan.
+
+The server links scans that were saved by earlier versions of the dashboard when it starts. Statuses that were lost through a repeated scan are restored.
 
 ### Visualization
 
@@ -119,9 +135,10 @@ The dashboard provides a RESTful API for integration with the CLI scanner and ot
 
 ### Scans
 
-- `GET /api/projects/:id/scans`: List all scans for a project
+- `GET /api/projects/:id/scans`: List all scans for a project, with the changes in each
 - `POST /api/scans`: Create a new scan (used by CLI scanner)
 - `GET /api/scans/:id`: Get scan details
+- `GET /api/scans/:id/compare`: Compare a scan with the one before, or with `?with=<scan id>`
 - `DELETE /api/scans/:id`: Delete scan
 
 ### Vulnerabilities
@@ -130,6 +147,15 @@ The dashboard provides a RESTful API for integration with the CLI scanner and ot
 - `GET /api/projects/:id/vulnerabilities`: List all vulnerabilities for a project
 - `PUT /api/vulnerabilities/:id`: Update vulnerability status
 - `GET /api/vulnerabilities/stats`: Get vulnerability statistics
+
+## Tests
+
+```bash
+cd server && npm test
+cd ../client && npm test
+```
+
+The server tests use a temporary database. The first run downloads MongoDB for it (about 500 MB).
 
 ## License
 

@@ -18,23 +18,14 @@ import {
   getVulnerabilityStatsBySeverity,
   updateVulnerabilityStatus
 } from '../redux/slices/vulnerabilitySlice';
-import { getProjects } from '../redux/slices/projectSlice'; // Fixed import
-
-// Constants for filter options
-const SEVERITY_OPTIONS = ['critical', 'high', 'medium', 'low', 'info'];
-const STATUS_OPTIONS = ['open', 'fixed', 'false-positive', 'ignored'];
-const CATEGORY_OPTIONS = [
-  'Broken Access Control',
-  'Cryptographic Failures',
-  'Injection',
-  'Insecure Design',
-  'Security Misconfiguration',
-  'Vulnerable Components',
-  'Authentication Failures',
-  'Integrity Failures',
-  'Logging Failures',
-  'SSRF'
-];
+import { getProjects } from '../redux/slices/projectSlice';
+import {
+  CATEGORIES,
+  SEVERITIES,
+  STATUSES,
+  filterVulnerabilities,
+  sortVulnerabilities
+} from '../utils/vulnerabilities';
 
 const Vulnerabilities = () => {
   const navigate = useNavigate();
@@ -111,35 +102,9 @@ const Vulnerabilities = () => {
   };
 
   // Filter and sort vulnerabilities
-  const filteredVulnerabilities = vulnerabilities
-    .filter(vuln => {
-      return (
-        (!filters.severity || vuln.severity === filters.severity) &&
-        (!filters.category || vuln.category === filters.category) &&
-        (!filters.status || vuln.status === filters.status) &&
-        (!filters.search || 
-          vuln.description.toLowerCase().includes(filters.search.toLowerCase()) ||
-          vuln.projectName?.toLowerCase().includes(filters.search.toLowerCase()))
-      );
-    })
-    .sort((a, b) => {
-      const compareResult = sortDirection === 'asc' ? 1 : -1;
-      switch (sortBy) {
-        case 'severity':
-          return SEVERITY_OPTIONS.indexOf(a.severity) > SEVERITY_OPTIONS.indexOf(b.severity) 
-            ? compareResult 
-            : -compareResult;
-        case 'createdAt':
-          return new Date(a.createdAt) > new Date(b.createdAt) 
-            ? compareResult 
-            : -compareResult;
-        case 'projectName':
-          return (a.projectName || '').localeCompare(b.projectName || '') * 
-            (sortDirection === 'asc' ? 1 : -1);
-        default:
-          return (a[sortBy] > b[sortBy]) ? compareResult : -compareResult;
-      }
-    });
+  const filteredVulnerabilities = sortVulnerabilities(
+    filterVulnerabilities(vulnerabilities, filters), sortBy, sortDirection
+  );
 
   const paginatedVulnerabilities = filteredVulnerabilities.slice(
     page * rowsPerPage,
@@ -162,7 +127,7 @@ const Vulnerabilities = () => {
 
       <VulnerabilityStats
         severityStats={severityStats}
-        statusStats={categoryStats}
+        categoryStats={categoryStats}
       />
 
       <Box sx={{ mt: 4 }}>
@@ -170,9 +135,9 @@ const Vulnerabilities = () => {
           filters={filters}
           onFilterChange={handleFilterChange}
           onFilterClear={handleFilterClear}
-          severityOptions={SEVERITY_OPTIONS}
-          categoryOptions={CATEGORY_OPTIONS}
-          statusOptions={STATUS_OPTIONS}
+          severityOptions={SEVERITIES}
+          categoryOptions={CATEGORIES}
+          statusOptions={STATUSES}
           projectOptions={projects}
           showProjectFilter={true}
         />

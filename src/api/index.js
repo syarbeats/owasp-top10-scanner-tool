@@ -13,6 +13,9 @@ const readline = require('readline');
 // Default configuration file path
 const DEFAULT_CONFIG_PATH = path.join(os.homedir(), '.owasp-scanner', 'config.json');
 
+// Rule that needs the network to check dependencies
+const DEPENDENCY_RULE_ID = 'A06:2021-001';
+
 /**
  * API Client for communicating with the OWASP Scanner Dashboard
  */
@@ -294,6 +297,8 @@ class ApiClient {
     };
     
     try {
+      const { dependencies } = results.summary;
+      
       // Prepare scan data
       const scanData = {
         projectId,
@@ -314,7 +319,9 @@ class ApiClient {
           column: vuln.column || 0,
           snippet: vuln.snippet || '',
           remediation: vuln.remediation || ''
-        }))
+        })),
+        // Without this, vulnerable dependencies would look fixed when the check fails
+        uncheckedRules: dependencies && dependencies.status !== 'checked' ? [DEPENDENCY_RULE_ID] : []
       };
       
       const response = await this.client.post('/scans', scanData);

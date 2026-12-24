@@ -32,6 +32,21 @@ export const getScanById = createAsyncThunk(
   }
 );
 
+// Compare a scan with the one before, or with another earlier one
+export const compareScans = createAsyncThunk(
+  'scans/compareScans',
+  async ({ id, otherId }, { dispatch, rejectWithValue }) => {
+    try {
+      const res = await axios.get(`/api/scans/${id}/compare`, { params: otherId ? { with: otherId } : {} });
+      return res.data;
+    } catch (err) {
+      const errorMessage = err.response?.data?.message || 'Failed to compare scans';
+      dispatch(setAlert({ message: errorMessage, type: 'error' }));
+      return rejectWithValue(errorMessage);
+    }
+  }
+);
+
 // Create new scan
 export const createScan = createAsyncThunk(
   'scans/createScan',
@@ -115,6 +130,9 @@ const initialState = {
   scan: null,
   vulnerabilities: [],
   statistics: null,
+  comparison: null,
+  comparisonError: null,
+  comparisonRequest: null,
   loading: false,
   error: null
 };
@@ -137,6 +155,8 @@ const scanSlice = createSlice({
       // Get project scans
       .addCase(getProjectScans.pending, (state) => {
         state.loading = true;
+        // Do not show the scans of another project
+        state.scans = [];
       })
       .addCase(getProjectScans.fulfilled, (state, action) => {
         state.loading = false;
@@ -158,6 +178,20 @@ const scanSlice = createSlice({
       .addCase(getScanById.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload;
+      })
+      
+      // Compare scans. Only the last request counts, as answers can arrive out of order.
+      .addCase(compareScans.pending, (state, action) => {
+        state.comparisonRequest = action.meta.requestId;
+        state.comparisonError = null;
+      })
+      .addCase(compareScans.fulfilled, (state, action) => {
+        if (state.comparisonRequest !== action.meta.requestId) return;
+        state.comparison = action.payload;
+      })
+      .addCase(compareScans.rejected, (state, action) => {
+        if (state.comparisonRequest !== action.meta.requestId) return;
+        state.comparisonError = action.payload;
       })
       
       // Create scan
