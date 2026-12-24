@@ -321,6 +321,28 @@ steps:
 
 In VS Code, open the report with the SARIF Viewer extension.
 
+## Using the Scanner From an AI Agent
+
+[`skills/owasp-scan`](./skills/owasp-scan/SKILL.md) is an [Agent Skill](https://agentskills.io) that teaches an AI agent to run the scanner, check each finding in the code, and report or fix the real problems. Install the scanner first, as described above, and keep the clone: the skill runs it from there. It needs Node.js 20.19 or later, or 22.12 or later.
+
+Link the skill folder into the folder where your agent looks for skills. `~/.claude/skills` is for Claude Code, and `~/.agents/skills` for Codex and Cursor. Run this in the root of the clone:
+
+```powershell
+# Windows
+New-Item -ItemType Directory -Force "$HOME\.claude\skills"
+New-Item -ItemType Junction -Path "$HOME\.claude\skills\owasp-scan" -Target "$PWD\skills\owasp-scan"
+```
+
+```bash
+# macOS and Linux
+mkdir -p ~/.claude/skills
+ln -s "$PWD/skills/owasp-scan" ~/.claude/skills/owasp-scan
+```
+
+If you copy the folder instead, set the `OWASP_SCANNER_HOME` environment variable to the clone.
+
+Then ask the agent for a security scan of your project. The skill tells it to ask before it sends package names to OSV, and before it hides a finding. It never sends results to the dashboard.
+
 ## Dashboard Integration
 
 The scanner can send results to a dashboard for visualization and tracking. The dashboard provides the following features:
