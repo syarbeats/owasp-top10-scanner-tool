@@ -44,16 +44,7 @@ import {
 
 // Custom components
 import StatCard from '../components/dashboard/StatCard';
-
-// Colors for charts
-const COLORS = ['#f44336', '#ff9800', '#ffeb3b', '#4caf50', '#2196f3'];
-const SEVERITY_COLORS = {
-  critical: '#d32f2f',
-  high: '#f44336',
-  medium: '#ff9800',
-  low: '#4caf50',
-  info: '#2196f3'
-};
+import { SEVERITIES, SEVERITY_COLORS, capitalize } from '../utils/vulnerabilities';
 
 /**
  * Dashboard page component
@@ -83,18 +74,19 @@ const Dashboard = () => {
   }, [dispatch]);
   
   // Prepare data for category chart
-  const categoryChartData = categoryStats.map(stat => ({
+  const categoryChartData = categoryStats.filter(stat => stat.open > 0).map(stat => ({
     name: stat._id.split(' - ')[0],
-    value: stat.count,
+    value: stat.open,
     fullName: stat._id
   }));
   
   // Prepare data for severity chart
-  const severityChartData = severityStats.map(stat => ({
-    name: stat._id.charAt(0).toUpperCase() + stat._id.slice(1),
-    value: stat.count,
-    color: SEVERITY_COLORS[stat._id]
-  }));
+  const severityChartData = severityStats.filter(stat => stat.open > 0).map(stat => ({
+    name: capitalize(stat._id),
+    value: stat.open,
+    color: SEVERITY_COLORS[stat._id],
+    order: SEVERITIES.indexOf(stat._id)
+  })).sort((a, b) => a.order - b.order);
   
   // Prepare data for status chart
   const statusChartData = severityStats.map(stat => [
@@ -113,7 +105,7 @@ const Dashboard = () => {
       acc.push({ ...item });
     }
     return acc;
-  }, []);
+  }, []).filter(({ value }) => value > 0);
 
   return (
     <Box>
@@ -160,8 +152,8 @@ const Dashboard = () => {
             
             <Grid item xs={12} sm={6} md={3}>
               <StatCard
-                title="Vulnerabilities"
-                value={statistics?.scanStats?.totalVulnerabilities || 0}
+                title="Open Findings"
+                value={statistics?.scanStats?.openVulnerabilities || 0}
                 icon={<WarningIcon fontSize="large" />}
                 color="#f44336"
               />
@@ -169,7 +161,7 @@ const Dashboard = () => {
             
             <Grid item xs={12} sm={6} md={3}>
               <StatCard
-                title="Avg. Vulnerabilities"
+                title="Avg. per Scan"
                 value={(statistics?.scanStats?.avgVulnerabilities || 0).toFixed(1)}
                 icon={<BugReportIcon fontSize="large" />}
                 color="#ff9800"
@@ -183,7 +175,7 @@ const Dashboard = () => {
             <Grid item xs={12} md={6}>
               <Paper sx={{ p: 2, height: '100%' }}>
                 <Typography variant="h6" gutterBottom>
-                  Vulnerabilities by Category
+                  Open Vulnerabilities by Category
                 </Typography>
                 <Divider sx={{ mb: 2 }} />
                 
@@ -210,7 +202,7 @@ const Dashboard = () => {
             <Grid item xs={12} md={6}>
               <Paper sx={{ p: 2, height: '100%' }}>
                 <Typography variant="h6" gutterBottom>
-                  Vulnerabilities by Severity
+                  Open Vulnerabilities by Severity
                 </Typography>
                 <Divider sx={{ mb: 2 }} />
                 
@@ -292,7 +284,7 @@ const Dashboard = () => {
                       <Card key={project._id} sx={{ mb: 2 }}>
                         <CardContent>
                           <Typography variant="h6" component="div">
-                            <Link component={RouterLink} to={`/projects/${project._id}`}>
+                            <Link component={RouterLink} to={`/dashboard/project/${project._id}`}>
                               {project.name}
                             </Link>
                           </Typography>

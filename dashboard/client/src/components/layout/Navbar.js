@@ -16,7 +16,6 @@ import {
 import {
   Menu as MenuIcon,
   Security as SecurityIcon,
-  AccountCircle as AccountCircleIcon,
   Logout as LogoutIcon
 } from '@mui/icons-material';
 
@@ -42,12 +41,6 @@ const Navbar = ({ sidebarOpen, toggleSidebar, user }) => {
   // Handle user menu close
   const handleMenuClose = () => {
     setAnchorEl(null);
-  };
-  
-  // Handle profile click
-  const handleProfileClick = () => {
-    handleMenuClose();
-    navigate('/profile');
   };
   
   // Handle logout
@@ -119,10 +112,6 @@ const Navbar = ({ sidebarOpen, toggleSidebar, user }) => {
                 transformOrigin={{ horizontal: 'right', vertical: 'top' }}
                 anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
               >
-                <MenuItem onClick={handleProfileClick}>
-                  <AccountCircleIcon sx={{ mr: 1 }} />
-                  Profile
-                </MenuItem>
                 <MenuItem onClick={handleLogout}>
                   <LogoutIcon sx={{ mr: 1 }} />
                   Logout

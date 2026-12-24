@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
-import { useLocation, useNavigate, Link } from 'react-router-dom';
-import { useSelector } from 'react-redux';
+import React from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Box,
   Drawer,
@@ -10,20 +9,13 @@ import {
   ListItemIcon,
   ListItemText,
   Divider,
-  Toolbar,
-  Collapse
+  Toolbar
 } from '@mui/material';
 import {
   Dashboard as DashboardIcon,
   Folder as ProjectsIcon,
-  BugReport as VulnerabilitiesIcon,
-  Assessment as ReportsIcon,
-  Settings as SettingsIcon,
-  ExpandLess,
-  ExpandMore,
-  Add as AddIcon
+  BugReport as VulnerabilitiesIcon
 } from '@mui/icons-material';
-import { selectRecentProjects } from '../../redux/slices/projectSlice';
 
 // Sidebar width
 const drawerWidth = 240;
@@ -32,17 +24,9 @@ const drawerWidth = 240;
  * Sidebar component
  * Navigation sidebar for the dashboard
  */
-const Sidebar = ({ open, toggleSidebar }) => {
+const Sidebar = ({ open }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  
-  // State to track expanded menu items
-  const [expandedItems, setExpandedItems] = useState({
-    projects: false
-  });
-  
-  // Get recent projects from Redux store
-  const recentProjects = useSelector(selectRecentProjects);
   
   // Navigation items
   const navItems = [
@@ -52,33 +36,20 @@ const Sidebar = ({ open, toggleSidebar }) => {
       path: '/dashboard'
     },
     {
+      text: 'Projects',
+      icon: <ProjectsIcon />,
+      path: '/projects'
+    },
+    {
       text: 'Vulnerabilities',
       icon: <VulnerabilitiesIcon />,
       path: '/vulnerabilities'
-    },
-    {
-      text: 'Reports',
-      icon: <ReportsIcon />,
-      path: '/reports'
-    },
-    {
-      text: 'Settings',
-      icon: <SettingsIcon />,
-      path: '/settings'
     }
   ];
   
   // Handle navigation item click
   const handleNavItemClick = (path) => {
     navigate(path);
-  };
-  
-  // Toggle expanded state for menu items
-  const toggleExpanded = (item) => {
-    setExpandedItems(prev => ({
-      ...prev,
-      [item]: !prev[item]
-    }));
   };
   
   // Check if a navigation item is active
@@ -102,28 +73,6 @@ const Sidebar = ({ open, toggleSidebar }) => {
       <Toolbar />
       <Box sx={{ overflow: 'auto' }}>
         <List>
-          {/* Dashboard item */}
-          <ListItem disablePadding>
-            <ListItemButton
-              onClick={() => handleNavItemClick('/dashboard')}
-              selected={isActive('/dashboard')}
-              sx={{
-                '&.Mui-selected': {
-                  backgroundColor: 'primary.light',
-                  '&:hover': {
-                    backgroundColor: 'primary.light',
-                  },
-                },
-              }}
-            >
-             
-             
-            </ListItemButton>
-          </ListItem>
-          
-          
-          
-          {/* Other navigation items */}
           {navItems.map((item) => (
             <ListItem key={item.text} disablePadding>
               <ListItemButton

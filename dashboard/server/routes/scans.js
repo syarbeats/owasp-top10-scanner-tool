@@ -6,9 +6,12 @@
 const express = require('express');
 const router = express.Router();
 const { check, validationResult } = require('express-validator');
-const mongoose = require('mongoose');
 const { Scan, Project, Vulnerability } = require('../models');
-const { authenticate, isProjectMember } = require('../middleware/auth');
+const { authenticate } = require('../middleware/auth');
+const { saveScan, deleteScan, getScans, getFindingsOfProjects, countBy, compareScans } = require('../services/findings');
+
+// Fields of a vulnerability that a scanner reports
+const REPORTED_FIELDS = ['ruleId', 'category', 'title', 'description', 'severity', 'location', 'line', 'column', 'snippet', 'remediation'];
 
 /**
  * @route   POST /api/scans
@@ -17,13 +20,21 @@ const { authenticate, isProjectMember } = require('../middleware/auth');
  */
 router.post('/', [
   authenticate,
+  express.json({ limit: process.env.MAX_SCAN_SIZE || '50mb' }),
   // Validation
   check('projectId', 'Project ID is required').not().isEmpty(),
   check('scannerVersion', 'Scanner version is required').not().isEmpty(),
   check('summary', 'Summary is required').not().isEmpty(),
   check('summary.totalFiles', 'Total files is required').isNumeric(),
   check('summary.filesScanned', 'Files scanned is required').isNumeric(),
-  check('summary.vulnerabilitiesFound', 'Vulnerabilities found is required').isNumeric()
+  check('summary.vulnerabilitiesFound', 'Vulnerabilities found is required').isNumeric(),
+  // A scan without its vulnerabilities would make everything look fixed
+  check('vulnerabilities', 'Vulnerabilities must be a list')
+    .if((value, { req }) => value !== undefined || Number(req.body.summary?.vulnerabilitiesFound) > 0).isArray(),
+  check('vulnerabilities.*', 'Each vulnerability needs a rule, title, description, location and line')
+    .custom(({ ruleId, title, description, location, line }) =>
+      [ruleId, title, description, location].every(text => text && typeof text === 'string') && Number.isInteger(line)),
+  check('uncheckedRules', 'Unchecked rules must be a list').optional().isArray()
 ], async (req, res) => {
   // Check for validation errors
   const errors = validationResult(req);
@@ -31,7 +42,7 @@ router.post('/', [
     return res.status(400).json({ errors: errors.array() });
   }
 
-  const { projectId, scannerVersion, summary, vulnerabilities } = req.body;
+  const { projectId, scannerVersion, summary, vulnerabilities = [], uncheckedRules } = req.body;
 
   try {
     // Check if project exists and user is a member
@@ -45,32 +56,17 @@ router.post('/', [
       return res.status(403).json({ message: 'Not authorized to add scans to this project' });
     }
 
-    // Create new scan
-    const scan = new Scan({
-      projectId,
-      scannerVersion,
-      summary,
-      status: 'completed'
-    });
-
-    // Save scan to database
-    const savedScan = await scan.save();
-
-    // If vulnerabilities are provided, add them
-    if (vulnerabilities && Array.isArray(vulnerabilities) && vulnerabilities.length > 0) {
-      const vulnerabilityDocs = vulnerabilities.map(vuln => ({
-        ...vuln,
-        scanId: savedScan._id
-      }));
-      
-      await Vulnerability.insertMany(vulnerabilityDocs);
-      
-      // Update category counts
-      await savedScan.updateCategoryCounts();
-    }
+    const savedScan = await saveScan(
+      { projectId, scannerVersion, summary, status: 'completed' },
+      vulnerabilities.map(vulnerability => Object.fromEntries(REPORTED_FIELDS.map(field => [field, vulnerability[field]]))),
+      uncheckedRules
+    );
 
     res.status(201).json(savedScan);
   } catch (error) {
+    if (error.name === 'ValidationError') {
+      return res.status(400).json({ message: error.message });
+    }
     console.error('Create scan error:', error);
     res.status(500).json({ message: 'Server error' });
   }
@@ -123,11 +119,8 @@ router.delete('/:id', authenticate, async (req, res) => {
       return res.status(403).json({ message: 'Not authorized to delete this scan' });
     }
     
-    // Delete all vulnerabilities for this scan
-    await Vulnerability.deleteMany({ scanId: scan._id });
-    
-    // Delete scan
-    await scan.remove();
+    // Delete scan with its vulnerabilities
+    await deleteScan(scan);
     
     res.json({ message: 'Scan deleted' });
   } catch (error) {
@@ -168,6 +161,45 @@ router.get('/:id/vulnerabilities', authenticate, async (req, res) => {
 });
 
 /**
+ * @route   GET /api/scans/:id/compare?with=:otherId
+ * @desc    Compare a scan with an earlier one of the same project. This is the
+ *          scan right before it, unless "with" names another one.
+ * @access  Private
+ */
+router.get('/:id/compare', authenticate, async (req, res) => {
+  try {
+    const scan = await Scan.findById(req.params.id);
+    
+    if (!scan) {
+      return res.status(404).json({ message: 'Scan not found' });
+    }
+    
+    // Check if user is a project member
+    const project = await Project.findById(scan.projectId);
+    
+    if (!project || !project.isMember(req.user._id)) {
+      return res.status(403).json({ message: 'Not authorized to view this scan' });
+    }
+    
+    const scans = await getScans(project._id);
+    const index = scans.findIndex(({ id }) => id === scan.id);
+    const earlierScans = scans.slice(0, Math.max(index, 0));
+    const olderScan = req.query.with
+      ? earlierScans.find(({ id }) => id === req.query.with)
+      : earlierScans[earlierScans.length - 1];
+    
+    if (req.query.with && !olderScan) {
+      return res.status(404).json({ message: 'No earlier scan with this ID in the project' });
+    }
+    
+    res.json({ scan, comparedWith: olderScan || null, ...await compareScans(project, olderScan, scan) });
+  } catch (error) {
+    console.error('Compare scans error:', error);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+/**
  * @route   GET /api/scans/stats/overview
  * @desc    Get overview statistics for all scans
  * @access  Private
@@ -186,56 +218,26 @@ router.get('/stats/overview', authenticate, async (req, res) => {
     
     // Get scan statistics
     const scanStats = await Scan.aggregate([
-      { $match: { projectId: { $in: projectIds } } },
+      { $match: { projectId: { $in: projectIds }, status: 'completed' } },
       { $group: {
         _id: null,
         totalScans: { $sum: 1 },
-        totalVulnerabilities: { $sum: '$summary.vulnerabilitiesFound' },
-        avgVulnerabilities: { $avg: '$summary.vulnerabilitiesFound' },
-        categories: {
-          $push: '$summary.categories'
-        }
+        avgVulnerabilities: { $avg: '$summary.vulnerabilitiesFound' }
       }}
     ]);
     
-    // Get vulnerability statistics by severity
-    const vulnerabilityStats = await Vulnerability.aggregate([
-      { $match: { scanId: { $in: await Scan.find({ projectId: { $in: projectIds } }).distinct('_id') } } },
-      { $group: {
-        _id: '$severity',
-        count: { $sum: 1 }
-      }},
-      { $sort: { _id: 1 } }
-    ]);
-    
-    // Process category statistics
-    let categoryStats = {};
-    if (scanStats.length > 0 && scanStats[0].categories) {
-      scanStats[0].categories.forEach(category => {
-        Object.entries(category).forEach(([key, value]) => {
-          if (!categoryStats[key]) {
-            categoryStats[key] = 0;
-          }
-          categoryStats[key] += value;
-        });
-      });
-    }
+    // Count each vulnerability once, however many scans found it
+    const findings = await getFindingsOfProjects(projects);
     
     res.json({
-      scanStats: scanStats.length > 0 ? {
-        totalScans: scanStats[0].totalScans,
-        totalVulnerabilities: scanStats[0].totalVulnerabilities,
-        avgVulnerabilities: scanStats[0].avgVulnerabilities
-      } : {
-        totalScans: 0,
-        totalVulnerabilities: 0,
-        avgVulnerabilities: 0
+      scanStats: {
+        totalScans: scanStats.length > 0 ? scanStats[0].totalScans : 0,
+        totalVulnerabilities: findings.length,
+        openVulnerabilities: findings.filter(({ status }) => status === 'open').length,
+        avgVulnerabilities: scanStats.length > 0 ? scanStats[0].avgVulnerabilities : 0
       },
-      vulnerabilityStats: vulnerabilityStats,
-      categoryStats: Object.entries(categoryStats).map(([category, count]) => ({
-        category,
-        count
-      }))
+      vulnerabilityStats: countBy(findings, 'severity'),
+      categoryStats: countBy(findings, 'category').map(({ _id, count }) => ({ category: _id.split(' - ')[0], count }))
     });
   } catch (error) {
     console.error('Get scan statistics error:', error);

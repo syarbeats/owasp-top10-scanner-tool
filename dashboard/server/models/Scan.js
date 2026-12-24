@@ -70,32 +70,4 @@ ScanSchema.virtual('vulnerabilities', {
   foreignField: 'scanId'
 });
 
-// Method to update vulnerability counts by category
-ScanSchema.methods.updateCategoryCounts = async function() {
-  const Vulnerability = mongoose.model('Vulnerability');
-  
-  // Get counts by category
-  const categoryCounts = await Vulnerability.aggregate([
-    { $match: { scanId: this._id } },
-    { $group: { _id: '$category', count: { $sum: 1 } } }
-  ]);
-  
-  // Reset all category counts
-  for (const key in this.summary.categories) {
-    this.summary.categories[key] = 0;
-  }
-  
-  // Update with new counts
-  categoryCounts.forEach(category => {
-    if (this.summary.categories.hasOwnProperty(category._id)) {
-      this.summary.categories[category._id] = category.count;
-    }
-  });
-  
-  // Update total count
-  this.summary.vulnerabilitiesFound = await Vulnerability.countDocuments({ scanId: this._id });
-  
-  return this.save();
-};
-
 module.exports = mongoose.model('Scan', ScanSchema);
