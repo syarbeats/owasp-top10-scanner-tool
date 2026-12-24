@@ -11,8 +11,7 @@
     "dev": "nodemon index.js",
     "test": "jest",
     "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
-    "prepare": "chmod +x index.js"
+    "lint:fix": "eslint . --fix"
   },
   "jest": {
     "testPathIgnorePatterns": [

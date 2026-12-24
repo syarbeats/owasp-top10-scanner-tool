@@ -32,9 +32,6 @@ cd owasp-top10-scanner-tool
 
 # Install dependencies
 npm install
-
-# Make the CLI executable
-npm run prepare
 ```
 
 ## Usage
