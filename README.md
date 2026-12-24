@@ -34,6 +34,14 @@ cd owasp-top10-scanner-tool
 npm install
 ```
 
+Or run it without cloning. This downloads the current `main` branch from GitHub, and needs Git:
+
+```bash
+npx github:syarbeats/owasp-top10-scanner-tool scan /path/to/project
+```
+
+The scanner needs Node.js 20.19 or later, or 22.12 or later.
+
 ## Usage
 
 ### Scanning a Project
@@ -321,6 +329,53 @@ steps:
 
 In VS Code, open the report with the SARIF Viewer extension.
 
+## Using the Scanner From an AI Agent
+
+[`skills/owasp-scan`](./skills/owasp-scan/SKILL.md) is an [Agent Skill](https://agentskills.io) that teaches an AI agent to run the scanner, check each finding in the code, and report or fix the real problems. Clone and install the scanner first, as described above, and keep the clone: the skill runs it from there.
+
+Link the skill folder into the folder where your agent looks for skills. `~/.claude/skills` is for Claude Code, and `~/.agents/skills` for Codex and Cursor. Run this in the root of the clone:
+
+```powershell
+# Windows
+New-Item -ItemType Directory -Force "$HOME\.claude\skills"
+New-Item -ItemType Junction -Path "$HOME\.claude\skills\owasp-scan" -Target "$PWD\skills\owasp-scan"
+```
+
+```bash
+# macOS and Linux
+mkdir -p ~/.claude/skills
+ln -s "$PWD/skills/owasp-scan" ~/.claude/skills/owasp-scan
+```
+
+If you copy the folder instead, set the `OWASP_SCANNER_HOME` environment variable to the clone. Without a clone, the agent can run the scanner with `npx`, after asking you.
+
+Then ask the agent for a security scan of your project. The skill tells it to ask before it sends package names to OSV, and before it hides a finding. It never sends results to the dashboard.
+
+### MCP Server
+
+For agents that cannot run commands, the scanner is also an [MCP](https://modelcontextprotocol.io) server. Add it to the MCP settings of your agent:
+
+```json
+{
+  "mcpServers": {
+    "owasp-scanner": {
+      "command": "node",
+      "args": ["/path/to/owasp-top10-scanner-tool/index.js", "mcp"]
+    }
+  }
+}
+```
+
+In Claude Code, run `claude mcp add owasp-scanner -- node /path/to/owasp-top10-scanner-tool/index.js mcp`.
+
+| Tool | What it does |
+| --- | --- |
+| `scan_project` | Scans a folder. Makes no network requests |
+| `scan_project_and_dependencies` | Also sends package names and versions to OSV. Do not allow this tool permanently if you want to be asked each time |
+| `get_triage_guide` | Explains what each rule matches, when a finding is real, and how to fix it |
+
+The server can scan every folder that your user account can read. It returns rule names and locations, not lines of code, changes no files, and never sends results to the dashboard.
+
 ## Dashboard Integration
 
 The scanner can send results to a dashboard for visualization and tracking. The dashboard provides the following features:
@@ -371,6 +426,10 @@ For example, in GitHub Actions, with the token saved as a repository secret:
 If `OWASP_SCANNER_TOKEN` is set, the scanner does not read the configuration file that `init` creates. A failed upload prints a message, but does not fail the build.
 
 For more information about the dashboard, see the [Dashboard README](./dashboard/README.md).
+
+## Publishing to npm
+
+`package.json` is ready for `npm publish`, which runs the tests first. Only `index.js`, `src` and `skills` are included. After that, `npx owasp-scanner` works if the package still has that name. Do not use that command before the package is published, because someone else could take the name.
 
 ## License
 

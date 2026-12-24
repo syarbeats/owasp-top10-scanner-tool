@@ -43,21 +43,22 @@ module.exports = [
     description: 'Hardcoded credentials, API keys, or cryptographic keys in source code.',
     severity: 'critical',
     fileTypes: ['javascript', 'typescript', 'php', 'python', 'java', 'go', 'ruby', 'c', 'cpp', 'csharp'],
+    // Also find names such as apiKey, API_KEY and dbPassword
+    ignoreCase: true,
     patterns: [
       // API keys
       'api[_-]?key[\'"`]?\\s*[:=]\\s*[\'"`][A-Za-z0-9]{16,}[\'"`]',
-      'apikey[\'"`]?\\s*[:=]\\s*[\'"`][A-Za-z0-9]{16,}[\'"`]',
       'api[_-]?secret[\'"`]?\\s*[:=]\\s*[\'"`][A-Za-z0-9]{16,}[\'"`]',
       // AWS
       'aws[_-]?access[_-]?key[_-]?id[\'"`]?\\s*[:=]\\s*[\'"`][A-Z0-9]{20}[\'"`]',
       'aws[_-]?secret[_-]?access[_-]?key[\'"`]?\\s*[:=]\\s*[\'"`][A-Za-z0-9/+]{40}[\'"`]',
       // Database credentials
-      'password[\'"`]?\\s*[:=]\\s*[\'"`][^\'"`]{8,}[\'"`]',
-      'passwd[\'"`]?\\s*[:=]\\s*[\'"`][^\'"`]{8,}[\'"`]',
-      'pwd[\'"`]?\\s*[:=]\\s*[\'"`][^\'"`]{8,}[\'"`]',
+      'password[\'"`]?\\s*[:=]\\s*[\'"`][^\'"`\\r\\n]{8,}[\'"`]',
+      'passwd[\'"`]?\\s*[:=]\\s*[\'"`][^\'"`\\r\\n]{8,}[\'"`]',
+      'pwd[\'"`]?\\s*[:=]\\s*[\'"`][^\'"`\\r\\n]{8,}[\'"`]',
       // JWT secrets
-      'jwt[_-]?secret[\'"`]?\\s*[:=]\\s*[\'"`][^\'"`]{8,}[\'"`]',
-      'secret[_-]?key[\'"`]?\\s*[:=]\\s*[\'"`][^\'"`]{8,}[\'"`]',
+      'jwt[_-]?secret[\'"`]?\\s*[:=]\\s*[\'"`][^\'"`\\r\\n]{8,}[\'"`]',
+      'secret[_-]?key[\'"`]?\\s*[:=]\\s*[\'"`][^\'"`\\r\\n]{8,}[\'"`]',
     ],
     remediation: 'Store secrets in environment variables, a secure vault, or a secrets management service. Never hardcode credentials in source code. Use configuration files that are not checked into version control or use environment-specific configuration.',
   },
